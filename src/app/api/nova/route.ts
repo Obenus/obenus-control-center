@@ -4,6 +4,7 @@ import { authOptions, prisma } from "@/lib/auth";
 import { loadOfficialAgent } from "@/core/nova/agentPackage";
 import { statusLabel } from "@/core/nova/statusLabel";
 import { getNovaConfigPublic } from "@/lib/novaConfig";
+import { getNovaPilotHold } from "@/core/nova/pilotHold";
 
 export async function GET() {
     const session = await getServerSession(authOptions);
@@ -37,10 +38,22 @@ export async function GET() {
                 lastCheckedAt: a?.lastCheckedAt || null,
                 monitoringStatus: a?.monitoringStatus || "unknown",
                 activeAlerts: a?.activeAlerts ?? 0,
+                alertsDetail: a?.alertsDetail ? (() => { try { return JSON.parse(a.alertsDetail!); } catch { return []; } })() : [],
+                alertsHistory: a?.alertsHistory ? (() => { try { return JSON.parse(a.alertsHistory!); } catch { return []; } })() : [],
+                configDrift: a?.configDrift ? (() => { try { return JSON.parse(a.configDrift!); } catch { return []; } })() : [],
+                lastRunAt: a?.lastRunAt || null,
                 lastError: a?.lastError || null,
                 locked: Boolean(a?.operationLockUntil && a.operationLockUntil > new Date()),
                 modules: a?.modules ? JSON.parse(a.modules) : null,
                 capabilities: a?.capabilities ? JSON.parse(a.capabilities) : null,
+                webHealth: (() => {
+                    try {
+                        const caps = a?.capabilities ? JSON.parse(a.capabilities) : null;
+                        return caps?.webHealth || null;
+                    } catch {
+                        return null;
+                    }
+                })(),
             };
         });
 
@@ -64,8 +77,9 @@ export async function GET() {
         };
 
         const config = await getNovaConfigPublic();
+        const pilot = await getNovaPilotHold();
 
-        return NextResponse.json({ summary, servers: rows, config });
+        return NextResponse.json({ summary, servers: rows, config, pilot });
     } catch (e: any) {
         console.error("NOVA list error:", e?.message);
         return new NextResponse("Internal Error", { status: 500 });

@@ -12,7 +12,28 @@ export function NovaSettingsForm() {
         alertsEnabled: true,
         dailyReportEnabled: true,
         reportHour: 9,
-        thresholds: { memory: 90, disk: 90, dockerMemory: 85, sslDays: 15, backupMaxAgeHours: 36 },
+        thresholds: {
+            memory: 90,
+            disk: 90,
+            dockerMemory: 85,
+            sslDays: 15,
+            backupMaxAgeHours: 36,
+            processCriticalPct: 65,
+            processHighPct: 50,
+            processGrowthPct: 15,
+            processIgnore: [] as string[],
+            loadPerCpuThreshold: 1.5,
+            inodeThreshold: 90,
+            flapThreshold: 6,
+        },
+        reportTimezone: "Europe/Madrid",
+        reportOnlyProblems: false,
+        reportSkipIfOk: true,
+        systemdFailedEnabled: true,
+        dockerIgnoreNamePatterns: "-init, _init-, migrate, oneshot",
+        maintenanceEnabled: false,
+        criticalWebhookUrl: "",
+        emailCriticalFromNova: true,
         hasBotToken: false,
         hasChatId: false,
         botTokenMasked: "",
@@ -28,7 +49,19 @@ export function NovaSettingsForm() {
                     alertsEnabled: cfg.alertsEnabled,
                     dailyReportEnabled: cfg.dailyReportEnabled,
                     reportHour: cfg.reportHour,
-                    thresholds: cfg.thresholds || prev.thresholds,
+                    reportTimezone: cfg.reportTimezone || "Europe/Madrid",
+                    reportOnlyProblems: Boolean(cfg.reportOnlyProblems),
+                    reportSkipIfOk: cfg.reportSkipIfOk !== false,
+                    systemdFailedEnabled: cfg.systemdFailedEnabled !== false,
+                    dockerIgnoreNamePatterns: (cfg.dockerIgnoreNamePatterns || []).join(", "),
+                    maintenanceEnabled: Boolean(cfg.maintenance?.enabled),
+                    criticalWebhookUrl: "",
+                    emailCriticalFromNova: cfg.emailCriticalFromNova !== false,
+                    thresholds: {
+                        ...prev.thresholds,
+                        ...(cfg.thresholds || {}),
+                        processIgnore: cfg.thresholds?.processIgnore || [],
+                    },
                     hasBotToken: cfg.hasBotToken,
                     hasChatId: cfg.hasChatId,
                     botTokenMasked: cfg.botTokenMasked || "",
@@ -50,6 +83,14 @@ export function NovaSettingsForm() {
                 alertsEnabled: form.alertsEnabled,
                 dailyReportEnabled: form.dailyReportEnabled,
                 reportHour: Number(form.reportHour),
+                reportTimezone: form.reportTimezone,
+                reportOnlyProblems: form.reportOnlyProblems,
+                reportSkipIfOk: form.reportSkipIfOk,
+                systemdFailedEnabled: form.systemdFailedEnabled,
+                dockerIgnoreNamePatterns: form.dockerIgnoreNamePatterns,
+                maintenance: { enabled: form.maintenanceEnabled },
+                criticalWebhookUrl: form.criticalWebhookUrl || undefined,
+                emailCriticalFromNova: form.emailCriticalFromNova,
                 thresholds: form.thresholds,
             }),
         });
@@ -64,7 +105,17 @@ export function NovaSettingsForm() {
             alertsEnabled: cfg.alertsEnabled,
             dailyReportEnabled: cfg.dailyReportEnabled,
             reportHour: cfg.reportHour,
-            thresholds: cfg.thresholds,
+            reportTimezone: cfg.reportTimezone || "Europe/Madrid",
+            reportOnlyProblems: Boolean(cfg.reportOnlyProblems),
+            reportSkipIfOk: cfg.reportSkipIfOk !== false,
+            systemdFailedEnabled: cfg.systemdFailedEnabled !== false,
+            dockerIgnoreNamePatterns: (cfg.dockerIgnoreNamePatterns || []).join(", "),
+            maintenanceEnabled: Boolean(cfg.maintenance?.enabled),
+            thresholds: {
+                ...prev.thresholds,
+                ...(cfg.thresholds || {}),
+                processIgnore: cfg.thresholds?.processIgnore || [],
+            },
         }));
         setLoading(false);
     };
@@ -144,14 +195,69 @@ export function NovaSettingsForm() {
                 </div>
             </div>
 
-            <div className="grid grid-cols-2 md:grid-cols-5 gap-3 relative z-10 mb-6">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 relative z-10 mb-4">
+                <div>
+                    <label className="text-[10px] uppercase tracking-widest text-slate-500 font-bold mb-1 block">TZ informe</label>
+                    <input
+                        type="text"
+                        value={form.reportTimezone}
+                        onChange={(e) => setForm({ ...form, reportTimezone: e.target.value })}
+                        className="w-full bg-black/40 border border-white/10 rounded-xl px-3 py-2 text-slate-200 text-sm font-mono"
+                    />
+                </div>
+                <label className="flex items-center gap-2 text-xs text-slate-300">
+                    <input type="checkbox" checked={form.reportOnlyProblems} onChange={(e) => setForm({ ...form, reportOnlyProblems: e.target.checked })} />
+                    Informe solo con problemas
+                </label>
+                <label className="flex items-center gap-2 text-xs text-slate-300">
+                    <input type="checkbox" checked={form.maintenanceEnabled} onChange={(e) => setForm({ ...form, maintenanceEnabled: e.target.checked })} />
+                    Modo mantenimiento (mute alertas)
+                </label>
+                <label className="flex items-center gap-2 text-xs text-slate-300">
+                    <input type="checkbox" checked={form.systemdFailedEnabled} onChange={(e) => setForm({ ...form, systemdFailedEnabled: e.target.checked })} />
+                    Vigilar systemd failed
+                </label>
+                <label className="flex items-center gap-2 text-xs text-slate-300">
+                    <input type="checkbox" checked={form.emailCriticalFromNova} onChange={(e) => setForm({ ...form, emailCriticalFromNova: e.target.checked })} />
+                    Email OCC en críticos NOVA
+                </label>
+                <div className="md:col-span-2">
+                    <label className="text-[10px] uppercase tracking-widest text-slate-500 font-bold mb-1 block">Docker ignore (nombres)</label>
+                    <input
+                        type="text"
+                        value={form.dockerIgnoreNamePatterns}
+                        onChange={(e) => setForm({ ...form, dockerIgnoreNamePatterns: e.target.value })}
+                        className="w-full bg-black/40 border border-white/10 rounded-xl px-3 py-2 text-slate-200 text-sm font-mono"
+                    />
+                </div>
+                <div className="md:col-span-3">
+                    <label className="text-[10px] uppercase tracking-widest text-slate-500 font-bold mb-1 block">
+                        Webhook críticos (HTTPS) {form.criticalWebhookUrl === "" ? "" : ""}
+                    </label>
+                    <input
+                        type="url"
+                        value={form.criticalWebhookUrl}
+                        onChange={(e) => setForm({ ...form, criticalWebhookUrl: e.target.value })}
+                        placeholder="https://hooks.example/…"
+                        className="w-full bg-black/40 border border-white/10 rounded-xl px-3 py-2 text-slate-200 text-sm font-mono"
+                    />
+                </div>
+            </div>
+
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3 relative z-10 mb-4">
                 {(
                     [
-                        ["memory", "RAM %"],
+                        ["memory", "RAM host %"],
                         ["disk", "Disco %"],
                         ["dockerMemory", "Docker RAM %"],
                         ["sslDays", "SSL días"],
                         ["backupMaxAgeHours", "Backup h"],
+                        ["processCriticalPct", "Proc. crítico %"],
+                        ["processHighPct", "Proc. alto %"],
+                        ["processGrowthPct", "Proc. crecimiento %"],
+                        ["loadPerCpuThreshold", "Load/CPU"],
+                        ["inodeThreshold", "Inodos %"],
+                        ["flapThreshold", "Flap N/h"],
                     ] as const
                 ).map(([key, label]) => (
                     <div key={key}>
@@ -169,6 +275,32 @@ export function NovaSettingsForm() {
                         />
                     </div>
                 ))}
+            </div>
+            <div className="relative z-10 mb-6">
+                <label className="text-[10px] uppercase tracking-widest text-slate-500 font-bold mb-1 block">
+                    Procesos ignorados (coma)
+                </label>
+                <input
+                    type="text"
+                    value={(form.thresholds.processIgnore || []).join(", ")}
+                    onChange={(e) =>
+                        setForm({
+                            ...form,
+                            thresholds: {
+                                ...form.thresholds,
+                                processIgnore: e.target.value
+                                    .split(/[,;\s]+/)
+                                    .map((x) => x.trim())
+                                    .filter(Boolean),
+                            },
+                        })
+                    }
+                    placeholder="fleet, java"
+                    className="w-full bg-black/40 border border-white/10 rounded-xl px-3 py-2 text-slate-200 text-sm font-mono"
+                />
+                <p className="text-[10px] text-slate-500 mt-1">
+                    Coincide por fragmento del nombre en /proc (p.ej. fleet). Los umbrales de proceso son % de la RAM total del host.
+                </p>
             </div>
 
             {testLog && (

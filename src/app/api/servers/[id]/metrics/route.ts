@@ -3,7 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions, prisma } from "@/lib/auth";
 import { fetchServerMetrics } from "@/core/metrics/collector";
 
-export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
+export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
     const session = await getServerSession(authOptions);
     if (!session) return new NextResponse("Unauthorized", { status: 401 });
 
@@ -16,13 +16,25 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
             return new NextResponse("Unauthorized", { status: 401 });
         }
 
-        const metrics = await fetchServerMetrics(server);
+        const m = await fetchServerMetrics(server);
 
         return NextResponse.json({
-            cpu: `${metrics.cpu}%`,
-            ram: `${metrics.ram}%`,
-            disk: `${metrics.disk}%`,
-            raw: ""
+            cpu: `${m.cpu}%`,
+            ram: `${m.ram}%`,
+            disk: `${m.disk}%`,
+            cpuPct: m.cpu,
+            ramPct: m.ram,
+            diskPct: m.disk,
+            cores: m.cores,
+            ramUsedMb: m.ramUsedMb,
+            ramTotalMb: m.ramTotalMb,
+            diskUsedGb: m.diskUsedGb,
+            diskTotalGb: m.diskTotalGb,
+            load1: m.load1,
+            load5: m.load5,
+            load15: m.load15,
+            uptimeSeconds: m.uptimeSeconds,
+            sampledAt: new Date().toISOString(),
         });
     } catch (error) {
         console.error(error);

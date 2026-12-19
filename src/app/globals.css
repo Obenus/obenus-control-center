@@ -1,22 +1,62 @@
 @import "tailwindcss";
+@import "../styles/obenus-ui.css";
 
 @theme {
   --font-sans: var(--font-inter);
   --font-display: var(--font-outfit);
 }
 
+:root,
+html[data-theme="night"] {
+  --ob-bg: #050508;
+  --ob-ink: #f1f5f9;
+  --ob-muted: #94a3b8;
+  --ob-sky: #38bdf8;
+  --ob-sky-strong: #0ea5e9;
+}
+
+html[data-theme="day"] {
+  --ob-bg: #f7f3ee;
+  --ob-ink: #1c1917;
+  --ob-muted: #78716c;
+  --ob-sky: #0ea5e9;
+  --ob-sky-strong: #0284c7;
+  --ob-warm: #fff1e6;
+  --ob-warm-2: #ffedd5;
+  --ob-warm-3: #fed7aa;
+  --ob-orange: #f97316;
+  --ob-orange-strong: #ea580c;
+  --ob-orange-ink: #9a3412;
+  /* Mirror shell tokens */
+  --dd-bg: #f7f3ee;
+  --dd-bg-elev: #ffffff;
+  --dd-bg-soft: #fff1e6;
+  --dd-ink: #1c1917;
+  --dd-muted: #78716c;
+  --dd-border: rgba(120, 53, 15, 0.12);
+  --dd-shadow: 0 18px 40px -24px rgba(120, 53, 15, 0.18);
+  --dd-glow: 0 0 0 1px rgba(249, 115, 22, 0.2), 0 12px 32px -16px rgba(249, 115, 22, 0.35);
+  --dd-sky: #38bdf8;
+  --dd-sky-strong: #0ea5e9;
+}
+
 @layer utilities {
   .aurora-bg {
     background-image: radial-gradient(circle at 20% -20%, rgba(56, 189, 248, 0.15) 0%, rgba(0, 0, 0, 0) 60%),
-      radial-gradient(circle at 80% 120%, rgba(99, 102, 241, 0.15) 0%, rgba(0, 0, 0, 0) 60%),
-      radial-gradient(circle at 100% 50%, rgba(139, 92, 246, 0.05) 0%, rgba(0, 0, 0, 0) 50%);
+      radial-gradient(circle at 80% 120%, rgba(14, 165, 233, 0.1) 0%, rgba(0, 0, 0, 0) 60%);
+  }
+
+  html[data-theme="day"] .aurora-bg {
+    background-image: radial-gradient(ellipse 80% 50% at 8% -10%, rgba(253, 186, 116, 0.35), transparent 55%),
+      radial-gradient(ellipse 55% 40% at 100% 0%, rgba(125, 211, 252, 0.16), transparent 50%),
+      radial-gradient(ellipse 40% 30% at 50% 100%, rgba(254, 215, 170, 0.25), transparent 60%);
   }
 
   .glass-card {
-    background: linear-gradient(135deg, rgba(255, 255, 255, 0.03) 0%, rgba(255, 255, 255, 0.005) 100%);
+    background: var(--dd-bg-elev, linear-gradient(135deg, rgba(255, 255, 255, 0.03) 0%, rgba(255, 255, 255, 0.005) 100%));
     backdrop-filter: blur(24px);
-    border: 1px solid rgba(255, 255, 255, 0.04);
-    box-shadow: 0 20px 40px -10px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    border: 1px solid var(--dd-border, rgba(255, 255, 255, 0.04));
+    box-shadow: var(--dd-shadow, 0 20px 40px -10px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.05));
   }
 
   .animated-border {
@@ -25,22 +65,294 @@
   }
 
   .animated-border::after {
-    content: '';
+    content: "";
     position: absolute;
     inset: 0;
     border-radius: inherit;
     padding: 1px;
-    background: linear-gradient(115deg, rgba(56, 189, 248, 0.4), rgba(99, 102, 241, 0.4), rgba(255, 255, 255, 0.02) 60%);
+    background: linear-gradient(115deg, rgba(56, 189, 248, 0.4), rgba(14, 165, 233, 0.25), rgba(255, 255, 255, 0.02) 60%);
     -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
     -webkit-mask-composite: xor;
     mask-composite: exclude;
     pointer-events: none;
   }
+
+  html[data-theme="day"] .animated-border::after {
+    background: linear-gradient(115deg, rgba(249, 115, 22, 0.35), rgba(56, 189, 248, 0.25), rgba(255, 255, 255, 0.4) 65%);
+  }
+
+  .dd-card-link {
+    cursor: pointer;
+    transform-origin: center center;
+    transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 280ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .dd-card-link:hover {
+    transform: scale(1.035) translateY(-2px);
+  }
 }
 
 @layer base {
   body {
-    background-color: #050508;
-    color: #f1f5f9;
+    background-color: var(--ob-bg);
+    color: var(--ob-ink);
+    transition: background-color 420ms cubic-bezier(0.22, 1, 0.36, 1), color 420ms cubic-bezier(0.22, 1, 0.36, 1);
   }
+}
+
+/* ——— Day mode remaps (OCC still uses night-era Tailwind classes) ——— */
+
+html[data-theme="day"] .dd-root.dd-day {
+  --dd-bg: #f7f3ee;
+  --dd-bg-elev: #ffffff;
+  --dd-bg-soft: #fff1e6;
+  --dd-ink: #1c1917;
+  --dd-muted: #78716c;
+  --dd-border: rgba(120, 53, 15, 0.12);
+  --dd-shadow: 0 18px 40px -24px rgba(120, 53, 15, 0.18);
+  --dd-glow: 0 0 0 1px rgba(249, 115, 22, 0.2), 0 12px 32px -16px rgba(249, 115, 22, 0.3);
+  background: var(--dd-aurora, radial-gradient(ellipse 80% 50% at 8% -10%, rgba(253, 186, 116, 0.28), transparent 55%)),
+    var(--dd-bg);
+  color: var(--dd-ink);
+}
+
+html[data-theme="day"] .glass-card {
+  background: #ffffff !important;
+  border-color: rgba(120, 53, 15, 0.1) !important;
+  box-shadow: 0 18px 40px -24px rgba(120, 53, 15, 0.14);
+  color: #1c1917;
+}
+
+/* Titles / body ink — force dark on light surfaces */
+html[data-theme="day"] .text-white,
+html[data-theme="day"] .text-slate-50,
+html[data-theme="day"] .text-slate-100,
+html[data-theme="day"] .text-slate-200 {
+  color: #1c1917 !important;
+}
+html[data-theme="day"] .text-slate-300,
+html[data-theme="day"] .text-slate-400 {
+  color: #57534e !important;
+}
+html[data-theme="day"] .text-slate-500,
+html[data-theme="day"] .text-slate-600 {
+  color: #78716c !important;
+}
+html[data-theme="day"] h1,
+html[data-theme="day"] h2,
+html[data-theme="day"] h3,
+html[data-theme="day"] .font-display.text-white,
+html[data-theme="day"] .glass-card .text-white,
+html[data-theme="day"] .glass-card h2,
+html[data-theme="day"] .glass-card h3 {
+  color: #1c1917 !important;
+}
+
+/* Soft warm panels (metrics well, headers, action rows, NOVA cells) */
+html[data-theme="day"] .bg-\[\#050508\],
+html[data-theme="day"] .bg-\[\#07070c\],
+html[data-theme="day"] .bg-\[\#0a0a10\],
+html[data-theme="day"] .bg-\[\#0b0b12\] {
+  background-color: #ffffff !important;
+  color: #1c1917;
+}
+
+html[data-theme="day"] .bg-black\/20,
+html[data-theme="day"] .bg-black\/30,
+html[data-theme="day"] .bg-black\/40,
+html[data-theme="day"] .bg-black\/50,
+html[data-theme="day"] .bg-slate-950\/40,
+html[data-theme="day"] .bg-slate-950\/50,
+html[data-theme="day"] .bg-slate-950\/60,
+html[data-theme="day"] .bg-slate-900\/50,
+html[data-theme="day"] .bg-slate-900\/60,
+html[data-theme="day"] .bg-slate-900,
+html[data-theme="day"] .bg-slate-800,
+html[data-theme="day"] .bg-slate-800\/50 {
+  background-color: #fff1e6 !important;
+  color: #1c1917;
+}
+
+html[data-theme="day"] .bg-white\/5,
+html[data-theme="day"] .bg-white\/\[0\.01\],
+html[data-theme="day"] .bg-white\/\[0\.02\],
+html[data-theme="day"] .bg-white\/\[0\.03\] {
+  background-color: #fff7ed !important;
+}
+
+html[data-theme="day"] .bg-slate-800\/90 {
+  background-color: #fed7aa !important;
+}
+
+html[data-theme="day"] .hover\:bg-black\/80:hover,
+html[data-theme="day"] .hover\:bg-slate-800:hover,
+html[data-theme="day"] .hover\:bg-white\/5:hover,
+html[data-theme="day"] .hover\:bg-white\/10:hover,
+html[data-theme="day"] .hover\:bg-white\/\[0\.04\]:hover,
+html[data-theme="day"] .hover\:bg-white\/\[0\.06\]:hover {
+  background-color: #ffedd5 !important;
+}
+
+html[data-theme="day"] .border-white\/5,
+html[data-theme="day"] .border-white\/\[0\.02\],
+html[data-theme="day"] .border-white\/10,
+html[data-theme="day"] .border-slate-800,
+html[data-theme="day"] .border-slate-800\/50,
+html[data-theme="day"] .border-slate-700 {
+  border-color: rgba(120, 53, 15, 0.14) !important;
+}
+
+html[data-theme="day"] .mix-blend-screen {
+  mix-blend-mode: normal;
+}
+
+html[data-theme="day"] .fixed.bg-black\/70,
+html[data-theme="day"] .absolute.inset-0.bg-black\/70 {
+  background-color: rgba(28, 25, 23, 0.45) !important;
+}
+
+html[data-theme="day"] input:not([type="checkbox"]):not([type="radio"]),
+html[data-theme="day"] select,
+html[data-theme="day"] textarea {
+  color: #1c1917 !important;
+  background-color: #fff7ed;
+}
+html[data-theme="day"] input::placeholder,
+html[data-theme="day"] textarea::placeholder {
+  color: #a8a29e !important;
+}
+
+/* Soft orange / warm action chips (ghost buttons) */
+html[data-theme="day"] .bg-indigo-500\/5,
+html[data-theme="day"] .bg-indigo-500\/10,
+html[data-theme="day"] .bg-indigo-500\/15,
+html[data-theme="day"] .bg-indigo-500\/20,
+html[data-theme="day"] .bg-sky-500\/10,
+html[data-theme="day"] .bg-sky-500\/15,
+html[data-theme="day"] .bg-sky-500\/20,
+html[data-theme="day"] .bg-amber-500\/5,
+html[data-theme="day"] .bg-amber-500\/10,
+html[data-theme="day"] .bg-amber-500\/15,
+html[data-theme="day"] .bg-amber-500\/20 {
+  background-color: #ffedd5 !important;
+}
+
+html[data-theme="day"] .border-indigo-500\/10,
+html[data-theme="day"] .border-indigo-500\/20,
+html[data-theme="day"] .border-indigo-500\/30,
+html[data-theme="day"] .border-sky-500\/20,
+html[data-theme="day"] .border-sky-500\/25,
+html[data-theme="day"] .border-sky-500\/30,
+html[data-theme="day"] .border-sky-500\/40,
+html[data-theme="day"] .border-amber-500\/20,
+html[data-theme="day"] .border-amber-500\/30,
+html[data-theme="day"] .border-amber-500\/40 {
+  border-color: rgba(234, 88, 12, 0.35) !important;
+}
+
+html[data-theme="day"] .text-indigo-200,
+html[data-theme="day"] .text-indigo-300,
+html[data-theme="day"] .text-sky-200,
+html[data-theme="day"] .text-sky-300,
+html[data-theme="day"] .text-amber-100,
+html[data-theme="day"] .text-amber-200,
+html[data-theme="day"] .text-amber-200\/90,
+html[data-theme="day"] .text-amber-300 {
+  color: #9a3412 !important;
+}
+
+html[data-theme="day"] .text-indigo-400,
+html[data-theme="day"] .text-sky-400,
+html[data-theme="day"] .text-amber-400,
+html[data-theme="day"] .text-amber-400\/90 {
+  color: #c2410c !important;
+}
+
+html[data-theme="day"] .hover\:bg-indigo-500\/40:hover,
+html[data-theme="day"] .hover\:bg-sky-500\/20:hover,
+html[data-theme="day"] .hover\:bg-sky-500\/30:hover,
+html[data-theme="day"] .hover\:bg-amber-500\/20:hover,
+html[data-theme="day"] .hover\:bg-amber-500\/25:hover {
+  background-color: #fed7aa !important;
+}
+
+/* Solid CTAs only (buttons/links) — do NOT remap metric bars / chart accents */
+html[data-theme="day"] button.bg-indigo-500,
+html[data-theme="day"] button.bg-indigo-600,
+html[data-theme="day"] button.bg-indigo-600\/80,
+html[data-theme="day"] button.bg-sky-500,
+html[data-theme="day"] button.bg-sky-600,
+html[data-theme="day"] button.bg-emerald-600\/80,
+html[data-theme="day"] a.bg-sky-600,
+html[data-theme="day"] a.bg-indigo-600 {
+  background-color: #f97316 !important;
+  border-color: rgba(234, 88, 12, 0.45);
+  color: #ffffff !important;
+}
+html[data-theme="day"] button.bg-indigo-500,
+html[data-theme="day"] button.bg-indigo-600,
+html[data-theme="day"] button.bg-sky-600,
+html[data-theme="day"] a.bg-sky-600,
+html[data-theme="day"] .dd-btn-primary,
+html[data-theme="day"] .dd-btn-primary * {
+  color: #ffffff !important;
+}
+html[data-theme="day"] button.hover\:bg-indigo-600:hover,
+html[data-theme="day"] button.hover\:bg-indigo-500:hover,
+html[data-theme="day"] button.hover\:bg-sky-500:hover,
+html[data-theme="day"] a.hover\:bg-sky-500:hover {
+  background-color: #ea580c !important;
+  color: #ffffff !important;
+}
+
+/* Soft primary buttons that were translucent amber/sky → warm pill */
+html[data-theme="day"] button.bg-amber-500\/15,
+html[data-theme="day"] button.bg-sky-500\/10,
+html[data-theme="day"] button.bg-sky-500\/15,
+html[data-theme="day"] button.bg-sky-500\/20,
+html[data-theme="day"] button.bg-indigo-500\/20 {
+  background-color: #ffedd5 !important;
+  border-color: rgba(234, 88, 12, 0.4) !important;
+  color: #9a3412 !important;
+}
+
+/* Danger stays readable */
+html[data-theme="day"] .bg-red-500\/10 {
+  background-color: #fee2e2 !important;
+}
+html[data-theme="day"] .text-red-200,
+html[data-theme="day"] .text-red-300 {
+  color: #b91c1c !important;
+}
+html[data-theme="day"] .bg-emerald-500\/10,
+html[data-theme="day"] .bg-emerald-500\/15,
+html[data-theme="day"] .bg-emerald-500\/20 {
+  background-color: #d1fae5 !important;
+}
+html[data-theme="day"] .text-emerald-200,
+html[data-theme="day"] .text-emerald-300 {
+  color: #047857 !important;
+}
+
+/* Mobile bottom bar: support Next Link */
+.dd-bottom a {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.15rem;
+  color: var(--dd-muted);
+  font-size: 10px;
+  font-weight: 600;
+  padding: 0.35rem;
+  border-radius: 0.85rem;
+  text-decoration: none;
+}
+
+.dd-bottom a[data-active="true"] {
+  color: var(--dd-sky-strong);
+}
+
+html[data-theme="day"] .dd-bottom a[data-active="true"] {
+  color: #c2410c;
 }

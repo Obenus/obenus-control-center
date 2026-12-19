@@ -1,0 +1,24 @@
+NOVA — suites originales de auditoría (71 casos) y 3 pruebas de persistencia.
+Los seis archivos Python se incluyen byte a byte, sin modificar sus aserciones.
+Descomprimir en una carpeta local y revisar el código de las pruebas antes de ejecutar.
+No ejecutar como root. Los tests utilizan temporales, mocks y servidor HTTP loopback controlado.
+No incluyen ni realizan despliegue, ni usan credenciales ni Telegram real.
+Desde la carpeta descomprimida, en bash, indicar rutas absolutas REALES de los dos agentes:
+
+clear
+export PYTHONDONTWRITEBYTECODE=1
+export NOVA_1_4_1="/ruta/obenus-nova-1.4.1.py"
+export NOVA_UNDER_TEST="/ruta/obenus-nova-1.5.9.py"
+export NOVA_1_5_0="$NOVA_UNDER_TEST"
+export NOVA_1_5_1="$NOVA_UNDER_TEST"
+export NOVA_1_5_3="$NOVA_UNDER_TEST"
+python3 Pruebas_regresion_Nova_1.5.3.py
+python3 Pruebas_adicionales_Nova_1.5.3.py
+python3 Pruebas_integracion_Nova_1.5.3.py
+python3 Pruebas_nuevas_Nova_1.5.7.py
+python3 Pruebas_limites_Nova_1.5.8.py
+python3 Pruebas_persistencia_Nova_1.5.9.py
+
+Verificar los resultados de todos los comandos, no sólo el último. Las primeras cinco suites
+suman 71 pruebas; la sexta añade 3. Las variables antiguas corresponden a los nombres
+históricos de las pruebas, pero apuntan al artefacto candidato, salvo la referencia 1.4.1.

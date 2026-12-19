@@ -102,6 +102,32 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
             data.notes = body.notes === null ? null : String(body.notes).slice(0, 5000);
         }
 
+        if (body.isFavorite !== undefined) {
+            data.isFavorite = Boolean(body.isFavorite);
+        }
+
+        if (body.tags !== undefined) {
+            let tagsArr: string[] = [];
+            if (Array.isArray(body.tags)) {
+                tagsArr = body.tags
+                    .filter((t: unknown) => typeof t === "string")
+                    .map((t: string) => t.trim().slice(0, 40))
+                    .filter(Boolean)
+                    .slice(0, 20);
+            } else if (typeof body.tags === "string") {
+                tagsArr = body.tags
+                    .split(",")
+                    .map((t: string) => t.trim().slice(0, 40))
+                    .filter(Boolean)
+                    .slice(0, 20);
+            } else if (body.tags === null) {
+                tagsArr = [];
+            } else {
+                return NextResponse.json({ error: "Tags inválidos" }, { status: 400 });
+            }
+            data.tags = JSON.stringify(tagsArr);
+        }
+
         if (body.status !== undefined) {
             if (body.status !== "ACTIVE" && body.status !== "INACTIVE") {
                 return NextResponse.json({ error: "Estado inválido" }, { status: 400 });

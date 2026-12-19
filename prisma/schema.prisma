@@ -25,6 +25,8 @@ model User {
   taskLogs        TaskLog[]
   auditLogs       AuditLog[]
   trustedDevices  TrustedDevice[]
+  notifications   Notification[]
+  apiKeys         ApiKey[]
 }
 
 /** Dispositivos de confianza para saltar 2FA (cookie httpOnly, 30 días). */
@@ -64,6 +66,12 @@ model Server {
   status         ServerStatus @default(ACTIVE)
   notes          String?
   tags           String?   // JSON stringified array
+  isFavorite     Boolean   @default(false)
+  /** OS inventory cache (MVP) */
+  osPendingUpdates Int?
+  osRebootRequired Boolean @default(false)
+  osDiskCritical   Boolean @default(false)
+  osInventoryAt    DateTime?
   alertsMutedUntil DateTime?
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
@@ -71,6 +79,7 @@ model Server {
   metricHistory  MetricHistory[]
   triggers       ServerTrigger[]
   novaAgent      NovaAgent?
+  notifications  Notification[]
 }
 
 model NovaAgent {
@@ -84,6 +93,10 @@ model NovaAgent {
   lastRunAt          DateTime?
   monitoringStatus   String?           // ok | degraded | unknown | error
   activeAlerts       Int               @default(0)
+  alertsDetail       String?           // JSON: [{key,message,count,notified,since,acked}]
+  alertsHistory      String?           // JSON: [{t,alerts}] ring buffer for sparkline
+  alertsAck          String?           // JSON: {key:{by,at,note}}
+  configDrift        String?           // JSON: [{key,remote,expected}]
   modules            String?           // JSON: { linux, docker, plesk, s3 }
   thresholds         String?           // JSON thresholds overlay
   capabilities       String?           // JSON detected features
@@ -99,7 +112,7 @@ model NovaOperation {
   id         String     @id @default(uuid())
   agent      NovaAgent  @relation(fields: [agentId], references: [id], onDelete: Cascade)
   agentId    String
-  type       String     // install | update | reinstall | diagnose | refresh | test_telegram | configure | migrate
+  type       String     // install | update | reinstall | diagnose | refresh | test_telegram | configure | migrate | repair_private_tmp
   status     TaskStatus @default(RUNNING)
   progress   String?
   stdout     String?
@@ -206,4 +219,39 @@ model AppConfig {
   key       String   @unique
   value     String   // JSON payload
   updatedAt DateTime @updatedAt
+}
+
+/** Inbox in-app (además de SMTP/Telegram). */
+model Notification {
+  id        String    @id @default(uuid())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId    String
+  type      String    // TASK_ERROR | NOVA_ALERT | SYSTEM
+  title     String
+  body      String?
+  href      String?
+  server    Server?   @relation(fields: [serverId], references: [id], onDelete: SetNull)
+  serverId  String?
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, createdAt])
+  @@index([userId, readAt])
+}
+
+/** API keys de solo lectura (Bearer occ_…). */
+model ApiKey {
+  id         String    @id @default(uuid())
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId     String
+  name       String
+  keyPrefix  String    // primeros chars visibles
+  keyHash    String    @unique
+  scopes     String    // JSON string array
+  lastUsedAt DateTime?
+  expiresAt  DateTime?
+  revokedAt  DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([userId])
 }

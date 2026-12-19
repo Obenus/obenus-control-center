@@ -1,0 +1,15 @@
+node_modules
+.git
+.next
+.cursor
+*.log
+backups
+.env
+.env.*
+!.env.example
+coverage
+dist
+tmp
+.turbo
+agent-transcripts
+**/.prisma

@@ -32,6 +32,9 @@ export default withAuth(
                 const path = req.nextUrl.pathname;
                 // next-auth callbacks under /api/auth must remain public
                 if (path.startsWith("/api/auth")) return true;
+                // API keys Bearer occ_…: la ruta valida scopes/hash
+                const authz = req.headers.get("authorization") || "";
+                if (path.startsWith("/api/") && /^Bearer\s+occ_/i.test(authz)) return true;
                 return !!token;
             },
         },
@@ -43,6 +46,18 @@ export const config = {
         "/dashboard/:path*",
         "/servers/:path*",
         "/settings/:path*",
+        "/profile/:path*",
+        "/profile",
+        "/notifications/:path*",
+        "/notifications",
+        "/audit/:path*",
+        "/audit",
+        "/inventory/:path*",
+        "/inventory",
+        "/compare/:path*",
+        "/compare",
+        "/api-keys/:path*",
+        "/api-keys",
         "/users/:path*",
         "/monitoring/:path*",
         "/nova/:path*",
@@ -62,5 +77,13 @@ export const config = {
         "/api/admin",
         "/api/account/:path*",
         "/api/account",
+        "/api/notifications/:path*",
+        "/api/notifications",
+        "/api/audit/:path*",
+        "/api/audit",
+        "/api/inventory/:path*",
+        "/api/inventory",
+        "/api/export/:path*",
+        "/api/export",
     ],
 };

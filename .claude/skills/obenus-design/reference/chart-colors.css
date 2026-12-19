@@ -1,0 +1,6 @@
+/* Obenus telemetry series — never orange/amber for normal lines */
+:root {
+  --ob-chart-cpu: #0284c7;
+  --ob-chart-ram: #059669;
+  --ob-chart-disk: #7c3aed;
+}

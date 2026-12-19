@@ -26,10 +26,59 @@ export async function GET() {
                 os: true,
                 status: true,
                 tags: true,
+                isFavorite: true,
+                notes: true,
                 createdAt: true,
+                novaAgent: {
+                    select: {
+                        activeAlerts: true,
+                        monitoringStatus: true,
+                        lastRunAt: true,
+                    },
+                },
+                metricHistory: {
+                    orderBy: { createdAt: "desc" },
+                    take: 1,
+                    select: { cpu: true, ram: true, disk: true, createdAt: true },
+                },
             },
         });
-        return NextResponse.json(servers);
+
+        const enriched = servers.map((s) => {
+            let tags: string[] = [];
+            try {
+                const parsed = s.tags ? JSON.parse(s.tags) : [];
+                tags = Array.isArray(parsed) ? parsed.map(String).filter(Boolean) : [];
+            } catch {
+                tags = [];
+            }
+            const latest = s.metricHistory[0] || null;
+            return {
+                id: s.id,
+                name: s.name,
+                hostname: s.hostname,
+                ip: s.ip,
+                os: s.os,
+                status: s.status,
+                notes: s.notes,
+                tags,
+                isFavorite: Boolean(s.isFavorite),
+                createdAt: s.createdAt,
+                activeAlerts: s.novaAgent?.activeAlerts ?? 0,
+                monitoringStatus: s.novaAgent?.monitoringStatus ?? null,
+                lastNovaRunAt: s.novaAgent?.lastRunAt ?? null,
+                metrics: latest
+                    ? {
+                          cpu: latest.cpu,
+                          ram: latest.ram,
+                          disk: latest.disk,
+                          sampledAt: latest.createdAt,
+                      }
+                    : null,
+            };
+        });
+
+        return NextResponse.json(enriched);
     } catch {
         return new NextResponse("Internal Error", { status: 500 });
     }

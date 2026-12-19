@@ -101,10 +101,16 @@ export const authOptions: NextAuthOptions = {
         }),
     ],
     callbacks: {
-        async jwt({ token, user }) {
+        async jwt({ token, user, trigger, session }) {
             if (user) {
                 token.role = (user as any).role;
                 token.id = user.id;
+                token.name = user.name;
+                token.email = user.email;
+            }
+            if (trigger === "update" && session) {
+                if (typeof session.name === "string") token.name = session.name;
+                if (typeof session.email === "string") token.email = session.email;
             }
             return token;
         },
@@ -112,6 +118,8 @@ export const authOptions: NextAuthOptions = {
             if (session.user) {
                 (session.user as any).role = token.role;
                 (session.user as any).id = token.id;
+                if (token.name) session.user.name = token.name as string;
+                if (token.email) session.user.email = token.email as string;
             }
             return session;
         },

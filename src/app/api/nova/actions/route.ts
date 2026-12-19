@@ -4,6 +4,7 @@ import { authOptions, prisma } from "@/lib/auth";
 import { enqueueNovaJob, NovaJobName } from "@/lib/queue";
 import { logAudit } from "@/lib/audit";
 import { isLocked } from "@/core/nova/locks";
+import { pilotBlockReason } from "@/core/nova/pilotHold";
 
 const ACTION_MAP: Record<string, NovaJobName> = {
     install: "nova-install",
@@ -14,6 +15,7 @@ const ACTION_MAP: Record<string, NovaJobName> = {
     diagnose: "nova-diagnose",
     test_telegram: "nova-test-telegram",
     configure: "nova-configure",
+    repair_private_tmp: "nova-repair-private-tmp",
 };
 
 export async function POST(req: Request) {
@@ -51,6 +53,22 @@ export async function POST(req: Request) {
                 });
                 serverIds.push(...outdated.map((o) => o.serverId));
             }
+            const servers = await prisma.server.findMany({
+                where: { id: { in: serverIds } },
+                select: { id: true, name: true },
+            });
+            const allowed: string[] = [];
+            for (const server of servers) {
+                const blocked = await pilotBlockReason(server.name, "update");
+                if (!blocked) allowed.push(server.id);
+            }
+            if (!allowed.length) {
+                return NextResponse.json({
+                    error: "Piloto en curso: la actualización masiva espera la observación de 24 horas.",
+                }, { status: 409 });
+            }
+            serverIds.length = 0;
+            serverIds.push(...allowed);
             const job = await enqueueNovaJob("nova-bulk-update", {
                 serverIds,
                 userId: (session.user as any).id,
@@ -76,6 +94,11 @@ export async function POST(req: Request) {
             }
             if (isLocked(server.novaAgent?.operationLockUntil)) {
                 results.push({ serverId, error: "Operación en curso" });
+                continue;
+            }
+            const blocked = await pilotBlockReason(server.name, action);
+            if (blocked) {
+                results.push({ serverId, error: blocked });
                 continue;
             }
 

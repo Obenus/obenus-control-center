@@ -31,9 +31,30 @@ type NovaRow = {
     lastCheckedAt: string | null;
     monitoringStatus: string;
     activeAlerts: number;
+    alertsDetail?: Array<{ key: string; message?: string; count?: number; since?: string }>;
+    lastRunAt?: string | null;
     lastError: string | null;
     locked: boolean;
     legacyDetected?: string[] | null;
+    webHealth?: {
+        present?: boolean;
+        enabled?: boolean;
+        domains?: number;
+        incidents?: number;
+        suspended?: boolean;
+        durationMs?: number | null;
+        avail24h?: number | null;
+        coverage?: string;
+        items?: Array<{ id: string; title?: string; domain?: string }>;
+    } | null;
+};
+
+type PilotHold = {
+    active: boolean;
+    pilotServerName: string;
+    version: string;
+    holdUntil: string;
+    reason: string;
 };
 
 type Summary = {
@@ -87,12 +108,14 @@ function formatCheck(iso: string | null) {
 export default function NovaPage() {
     const [rows, setRows] = useState<NovaRow[]>([]);
     const [summary, setSummary] = useState<Summary | null>(null);
+    const [pilot, setPilot] = useState<PilotHold | null>(null);
     const [loading, setLoading] = useState(true);
     const [filter, setFilter] = useState("all");
     const [selected, setSelected] = useState<Set<string>>(new Set());
     const [busy, setBusy] = useState<string | null>(null);
     const [message, setMessage] = useState<string | null>(null);
     const [uploading, setUploading] = useState(false);
+    const [expandedAlerts, setExpandedAlerts] = useState<string | null>(null);
     const fileRef = useRef<HTMLInputElement | null>(null);
 
     const load = useCallback(async () => {
@@ -105,6 +128,7 @@ export default function NovaPage() {
         const data = await res.json();
         setRows(data.servers || []);
         setSummary(data.summary || null);
+        setPilot(data.pilot || null);
         setLoading(false);
     }, []);
 
@@ -204,6 +228,14 @@ export default function NovaPage() {
                         className="hidden"
                         onChange={(e) => uploadAgent(e.target.files?.[0] || null)}
                     />
+                    <a
+                        href="/api/nova/agent?download=1"
+                        className="px-4 py-2 rounded-xl bg-white/5 border border-white/10 text-sm text-slate-200 hover:border-sky-500/40 flex items-center gap-2"
+                        title={`Descargar agente oficial ${summary?.officialVersion || ""}`}
+                    >
+                        <Download className="w-4 h-4 text-sky-400" />
+                        Descargar {summary?.officialVersion ? `v${summary.officialVersion}` : "agente"}
+                    </a>
                     <button
                         type="button"
                         onClick={() => fileRef.current?.click()}
@@ -224,7 +256,8 @@ export default function NovaPage() {
                     </button>
                     <button
                         onClick={() => runAction("bulk_update")}
-                        disabled={!!busy}
+                        disabled={!!busy || Boolean(pilot?.active)}
+                        title={pilot?.active ? pilot.reason : "Actualizar servidores pendientes"}
                         className="px-4 py-2 rounded-xl bg-indigo-600/80 border border-indigo-400/30 text-sm text-white hover:bg-indigo-500 flex items-center gap-2 disabled:opacity-50"
                     >
                         <Upload className="w-4 h-4" />
@@ -238,6 +271,13 @@ export default function NovaPage() {
                     </Link>
                 </div>
             </div>
+
+            {pilot?.active && (
+                <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-100">
+                    Piloto {pilot.version} en {pilot.pilotServerName}. El resto de servidores no se actualiza hasta completar la observación de 24 horas
+                    {pilot.holdUntil ? ` (hasta ${new Date(pilot.holdUntil).toLocaleString("es-ES", { timeZone: "Europe/Madrid" })})` : ""}.
+                </div>
+            )}
 
             <div className="glass-card rounded-2xl px-4 py-3 text-xs text-slate-400 border border-white/5 flex flex-wrap gap-x-4 gap-y-1">
                 <span>
@@ -351,6 +391,7 @@ export default function NovaPage() {
                             <th className="px-2 py-3 font-bold">SO</th>
                             <th className="px-2 py-3 font-bold">Estado</th>
                             <th className="px-2 py-3 font-bold">Versión</th>
+                            <th className="px-2 py-3 font-bold">Web</th>
                             <th className="px-2 py-3 font-bold">Check</th>
                             <th className="px-2 py-3 font-bold">Monitor</th>
                             <th className="px-2 py-3 font-bold">Alertas</th>
@@ -360,7 +401,7 @@ export default function NovaPage() {
                     <tbody className="text-sm">
                         {filtered.length === 0 && (
                             <tr>
-                                <td colSpan={9} className="py-16 text-center text-slate-600 text-xs uppercase tracking-widest">
+                                <td colSpan={10} className="py-16 text-center text-slate-600 text-xs uppercase tracking-widest">
                                     Sin servidores en este filtro
                                 </td>
                             </tr>
@@ -434,6 +475,22 @@ export default function NovaPage() {
                                             <span className="text-amber-400"> → {r.officialVersion}</span>
                                         )}
                                     </td>
+                                    <td className="px-2 py-2.5 align-middle text-[11px] text-slate-300">
+                                        {r.webHealth?.present || r.webHealth?.enabled ? (
+                                            <span title={(r.webHealth.items || []).map((item) => item.title || item.domain || item.id).join(" · ")}>
+                                                {r.webHealth.enabled ? "Activo" : "Apagado"}
+                                                {" · "}
+                                                {r.webHealth.coverage || `${r.webHealth.domains ?? 0} dom.`}
+                                                {r.webHealth.avail24h != null ? ` · ${r.webHealth.avail24h}%` : ""}
+                                                {" · "}
+                                                <span className={r.webHealth.incidents ? "text-amber-300" : "text-slate-400"}>
+                                                    {r.webHealth.incidents ?? 0} inc.
+                                                </span>
+                                            </span>
+                                        ) : (
+                                            <span className="text-slate-600">—</span>
+                                        )}
+                                    </td>
                                     <td
                                         className="px-2 py-2.5 align-middle text-slate-500 text-[11px] whitespace-nowrap"
                                         title={
@@ -446,11 +503,33 @@ export default function NovaPage() {
                                     >
                                         {formatCheck(r.lastCheckedAt)}
                                     </td>
-                                    <td className="px-2 py-2.5 align-middle text-[11px] uppercase tracking-wide text-slate-400 truncate">
+                                    <td className="px-2 py-2.5 align-middle text-[11px] uppercase tracking-wide text-slate-400 truncate" title={r.monitoringStatus}>
                                         {r.monitoringStatus}
+                                        {r.monitoringStatus === "stale" && (
+                                            <span className="block text-[9px] text-red-400 normal-case">sin latido</span>
+                                        )}
                                     </td>
                                     <td className="px-2 py-2.5 align-middle text-white font-semibold text-sm">
-                                        {r.activeAlerts}
+                                        <button
+                                            type="button"
+                                            className="hover:text-sky-300"
+                                            title="Ver alertas"
+                                            onClick={() =>
+                                                setExpandedAlerts(expandedAlerts === r.serverId ? null : r.serverId)
+                                            }
+                                        >
+                                            {r.activeAlerts}
+                                        </button>
+                                        {expandedAlerts === r.serverId && (
+                                            <div className="mt-1 text-[10px] font-normal text-slate-400 space-y-1 max-w-[14rem]">
+                                                {(r.alertsDetail || []).length === 0 && <p>Sin detalle</p>}
+                                                {(r.alertsDetail || []).slice(0, 5).map((a) => (
+                                                    <p key={a.key} className="truncate text-amber-300/90" title={a.message}>
+                                                        {a.message || a.key}
+                                                    </p>
+                                                ))}
+                                            </div>
+                                        )}
                                     </td>
                                     <td className="px-2 py-2.5 align-middle">
                                         <div className="flex justify-end gap-1">

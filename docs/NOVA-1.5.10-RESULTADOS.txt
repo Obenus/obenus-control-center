@@ -1,0 +1,273 @@
+Nova 1.5.10 local. Python Python 3.12.3. Sin despliegue.
+Suites originales sin modificar.
+6903e5be0396ef30a59c0276b78de2d788c6df84e5813d85e8718ad41fb48082  /opt/obenus-control-center/obenus-nova-1.5.10.py
+d89902d152aa4b089e229deec0c01e57a23eec2f6a0d09d99ae6988d71183b8f  /opt/obenus-control-center/obenus-nova-1.4.1.py
+=== Pruebas_regresion_Nova_1.5.3.py ===
+test_access_log_injection (__main__.Audit.test_access_log_injection) ... ok
+test_baseline_append (__main__.Audit.test_baseline_append) ... ok
+test_budget (__main__.Audit.test_budget) ... ok
+test_discovery_coverage (__main__.Audit.test_discovery_coverage) ... ok
+test_discovery_failure_not_empty_success (__main__.Audit.test_discovery_failure_not_empty_success) ... ok
+test_discovery_fallback_suspension_unknown (__main__.Audit.test_discovery_fallback_suspension_unknown) ... ok
+test_existing_functions_preserved (__main__.Audit.test_existing_functions_preserved) ... ok
+test_far_events_not_correlated (__main__.Audit.test_far_events_not_correlated) ... ok
+test_key_collision (__main__.Audit.test_key_collision) ... ok
+test_log_loss_400_cap (__main__.Audit.test_log_loss_400_cap) ... ok
+test_modsec_pair (__main__.Audit.test_modsec_pair) ... ok
+test_multiple_urls_one_cycle (__main__.Audit.test_multiple_urls_one_cycle) ... ok
+test_persistent_http_not_cleared_between_probes (__main__.Audit.test_persistent_http_not_cleared_between_probes) ... ok
+test_real_mobile_warning_not_high (__main__.Audit.test_real_mobile_warning_not_high) ... ok
+test_recover_no_fresh_probe (__main__.Audit.test_recover_no_fresh_probe) ... ok
+test_redirect_observability (__main__.Audit.test_redirect_observability) ... ok
+test_rotation_new_file (__main__.Audit.test_rotation_new_file) ... ok
+test_s3_preserves_web (__main__.Audit.test_s3_preserves_web) ... ok
+test_secrets (__main__.Audit.test_secrets) ... ok
+test_split_line (__main__.Audit.test_split_line) ... ok
+test_symlink_read (__main__.Audit.test_symlink_read) ... ok
+test_syntax (__main__.Audit.test_syntax) ... ok
+test_tls_word_in_url (__main__.Audit.test_tls_word_in_url) ... ok
+test_warning_threshold (__main__.Audit.test_warning_threshold) ... ok
+
+----------------------------------------------------------------------
+Ran 24 tests in 1.013s
+
+OK
+BUDGET 0.0316086319508031
+REAL INCIDENTS [('corr_modsec_body', 'high')]
+RECOVERY 0 open 1
+REDIRECT {'url': 'http://127.0.0.1:43221/', 'ok': True, 'status': 301, 'final_status': 200, 'redirects': [{'status': 301, 'to': 'http://127.0.0.1:43221/ok'}], 'error': None, 'error_class': None, 'dns_ms': 0, 'connect_ms': None, 'tls_ms': None, 'ttfb_ms': 1, 'total_ms': 44, 'bytes': 2, 'protected': False, 'app_error': False, 'origin': 'servidor', 'tls_error': None, 'sample_ts': 1797686150.9598122, 'ttfb_includes_handshake': True}
+SANITIZED https://example.test/wp-login.php?[oculto] Authorization: [oculto]
+EXIT:0
+=== Pruebas_adicionales_Nova_1.5.3.py ===
+test_apache_timestamp (__main__.NewAudit.test_apache_timestamp) ... ok
+test_auth_ok_masks_other_failed_endpoint (__main__.NewAudit.test_auth_ok_masks_other_failed_endpoint) ... ok
+test_count_not_inflated_without_sample (__main__.NewAudit.test_count_not_inflated_without_sample) ... ok
+test_disabled_no_new_alert (__main__.NewAudit.test_disabled_no_new_alert) ... ok
+test_discovery_budget (__main__.NewAudit.test_discovery_budget) ... ok
+test_dns_rebinding_pin (__main__.NewAudit.test_dns_rebinding_pin) ... ok
+test_duplicate_definitions (__main__.NewAudit.test_duplicate_definitions) ... ok
+test_endpoint_partial_round_recovery (__main__.NewAudit.test_endpoint_partial_round_recovery) ... ok
+test_global_recovery_unrelated_sample (__main__.NewAudit.test_global_recovery_unrelated_sample) ... ok
+test_http_fallback_masks_tls (__main__.NewAudit.test_http_fallback_masks_tls) ... ok
+test_json_secret (__main__.NewAudit.test_json_secret) ... ok
+test_log_threshold_across_runs (__main__.NewAudit.test_log_threshold_across_runs) ... ok
+test_loopback_rejected_by_default (__main__.NewAudit.test_loopback_rejected_by_default) ... ok
+test_modsec_standalone (__main__.NewAudit.test_modsec_standalone) ... ok
+test_old_key_migration (__main__.NewAudit.test_old_key_migration) ... ok
+test_old_log_rotation_tail (__main__.NewAudit.test_old_log_rotation_tail) ... ok
+test_partial_raw_secret_not_persisted (__main__.NewAudit.test_partial_raw_secret_not_persisted) ... ok
+test_recovery_delivered_once (__main__.NewAudit.test_recovery_delivered_once) ... ok
+test_selftest (__main__.NewAudit.test_selftest) ... ok
+test_unrelated_reset_not_correlated (__main__.NewAudit.test_unrelated_reset_not_correlated) ... ok
+
+----------------------------------------------------------------------
+Ran 20 tests in 0.466s
+
+OK
+DISCOVERY BUDGET 0.2510617369553074
+RECOVERY DELIVERY 1 open alerts [] history 1
+EXIT:0
+=== Pruebas_integracion_Nova_1.5.3.py ===
+test_ack_migration_persisted (__main__.Integration.test_ack_migration_persisted) ... ok
+test_buffer_count_unrelated_event (__main__.Integration.test_buffer_count_unrelated_event) ... ok
+test_buffer_pair_not_two_open (__main__.Integration.test_buffer_pair_not_two_open) ... ok
+test_cgnat_blocked (__main__.Integration.test_cgnat_blocked) ... ok
+test_disabled_no_pending_recovery_delivery (__main__.Integration.test_disabled_no_pending_recovery_delivery) ... ok
+test_long_partial_line_across_persisted_cycles (__main__.Integration.test_long_partial_line_across_persisted_cycles) ... ok
+test_manual_web_does_not_clear_nonweb_alert (__main__.Integration.test_manual_web_does_not_clear_nonweb_alert) ... ok
+test_raw_endpoint_key (__main__.Integration.test_raw_endpoint_key) ... ok
+test_rotation_large_unread_tail (__main__.Integration.test_rotation_large_unread_tail) ... ok
+test_stale_recovery_removed_on_reopen (__main__.Integration.test_stale_recovery_removed_on_reopen) ... ok
+test_telegram_failure_retry (__main__.Integration.test_telegram_failure_retry) ... ok
+
+----------------------------------------------------------------------
+Ran 11 tests in 0.024s
+
+OK
+EXIT:0
+=== Pruebas_nuevas_Nova_1.5.7.py ===
+test_apache_local_time (__main__.New.test_apache_local_time) ... ok
+test_expected_403_old_evidence_not_close_dns_failure (__main__.New.test_expected_403_old_evidence_not_close_dns_failure) ... ok
+test_missing_script_not_fastcgi_outage (__main__.New.test_missing_script_not_fastcgi_outage) ... ok
+test_old_log_does_not_trigger_fallback (__main__.New.test_old_log_does_not_trigger_fallback) ... ok
+test_warning_evicted_by_other_domain (__main__.New.test_warning_evicted_by_other_domain) ... ok
+test_warning_missing_log_no_recovery (__main__.New.test_warning_missing_log_no_recovery) ... ok
+test_warning_no_scan_no_recovery (__main__.New.test_warning_no_scan_no_recovery) ... ok
+test_warning_not_fastcgi_outage (__main__.New.test_warning_not_fastcgi_outage) ... ok
+test_warning_recovery_after_two_actual_scans (__main__.New.test_warning_recovery_after_two_actual_scans) ... ok
+
+----------------------------------------------------------------------
+Ran 9 tests in 0.160s
+
+OK
+EXIT:0
+=== Pruebas_limites_Nova_1.5.8.py ===
+test_double_rotation_while_first_drains (__main__.Limits.test_double_rotation_while_first_drains) ... ok
+test_initial_baseline_not_repeated_after_partial (__main__.Limits.test_initial_baseline_not_repeated_after_partial) ... ok
+test_long_line_followed_by_crlf_record (__main__.Limits.test_long_line_followed_by_crlf_record) ... ok
+test_modsec_upgrade_does_not_orphan_alert_ack (__main__.Limits.test_modsec_upgrade_does_not_orphan_alert_ack) ... ok
+test_pending_recovery_cancel_on_first_failed_probe (__main__.Limits.test_pending_recovery_cancel_on_first_failed_probe) ... ok
+test_s3_preserves_absence_of_web_module (__main__.Limits.test_s3_preserves_absence_of_web_module) ... ok
+test_s3_preserves_malformed_web_state_without_crashing (__main__.Limits.test_s3_preserves_malformed_web_state_without_crashing) ... ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 0.019s
+
+OK
+EXIT:0
+=== Pruebas_persistencia_Nova_1.5.9.py ===
+test_cli_web_persist_preserves_newer_host_data (__main__.Persist.test_cli_web_persist_preserves_newer_host_data) ... ok
+test_global_recovery_cancel_on_single_failing_domain (__main__.Persist.test_global_recovery_cancel_on_single_failing_domain) ... ok
+test_modsec_ack_and_mute_survive_disk (__main__.Persist.test_modsec_ack_and_mute_survive_disk) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.014s
+
+OK
+EXIT:0
+=== python 3.11 ===
+=== 3.11 Pruebas_regresion_Nova_1.5.3.py ===
+test_access_log_injection (__main__.Audit.test_access_log_injection) ... ok
+test_baseline_append (__main__.Audit.test_baseline_append) ... ok
+test_budget (__main__.Audit.test_budget) ... ok
+test_discovery_coverage (__main__.Audit.test_discovery_coverage) ... ok
+test_discovery_failure_not_empty_success (__main__.Audit.test_discovery_failure_not_empty_success) ... ok
+test_discovery_fallback_suspension_unknown (__main__.Audit.test_discovery_fallback_suspension_unknown) ... ok
+test_existing_functions_preserved (__main__.Audit.test_existing_functions_preserved) ... ok
+test_far_events_not_correlated (__main__.Audit.test_far_events_not_correlated) ... ok
+test_key_collision (__main__.Audit.test_key_collision) ... ok
+test_log_loss_400_cap (__main__.Audit.test_log_loss_400_cap) ... ok
+test_modsec_pair (__main__.Audit.test_modsec_pair) ... ok
+test_multiple_urls_one_cycle (__main__.Audit.test_multiple_urls_one_cycle) ... ok
+test_persistent_http_not_cleared_between_probes (__main__.Audit.test_persistent_http_not_cleared_between_probes) ... ok
+test_real_mobile_warning_not_high (__main__.Audit.test_real_mobile_warning_not_high) ... ok
+test_recover_no_fresh_probe (__main__.Audit.test_recover_no_fresh_probe) ... ok
+test_redirect_observability (__main__.Audit.test_redirect_observability) ... ok
+test_rotation_new_file (__main__.Audit.test_rotation_new_file) ... ok
+test_s3_preserves_web (__main__.Audit.test_s3_preserves_web) ... ok
+test_secrets (__main__.Audit.test_secrets) ... ok
+test_split_line (__main__.Audit.test_split_line) ... ok
+test_symlink_read (__main__.Audit.test_symlink_read) ... ok
+test_syntax (__main__.Audit.test_syntax) ... ok
+test_tls_word_in_url (__main__.Audit.test_tls_word_in_url) ... ok
+test_warning_threshold (__main__.Audit.test_warning_threshold) ... ok
+
+----------------------------------------------------------------------
+Ran 24 tests in 0.939s
+
+OK
+BUDGET 0.03159808996133506
+REAL INCIDENTS [('corr_modsec_body', 'high')]
+RECOVERY 0 open 1
+REDIRECT {'url': 'http://127.0.0.1:35167/', 'ok': True, 'status': 301, 'final_status': 200, 'redirects': [{'status': 301, 'to': 'http://127.0.0.1:35167/ok'}], 'error': None, 'error_class': None, 'dns_ms': 0, 'connect_ms': None, 'tls_ms': None, 'ttfb_ms': 0, 'total_ms': 3, 'bytes': 2, 'protected': False, 'app_error': False, 'origin': 'servidor', 'tls_error': None, 'sample_ts': 1797686154.1755762, 'ttfb_includes_handshake': True}
+SANITIZED https://example.test/wp-login.php?[oculto] Authorization: [oculto]
+EXIT:0
+=== 3.11 Pruebas_adicionales_Nova_1.5.3.py ===
+test_apache_timestamp (__main__.NewAudit.test_apache_timestamp) ... ok
+test_auth_ok_masks_other_failed_endpoint (__main__.NewAudit.test_auth_ok_masks_other_failed_endpoint) ... ok
+test_count_not_inflated_without_sample (__main__.NewAudit.test_count_not_inflated_without_sample) ... ok
+test_disabled_no_new_alert (__main__.NewAudit.test_disabled_no_new_alert) ... ok
+test_discovery_budget (__main__.NewAudit.test_discovery_budget) ... ok
+test_dns_rebinding_pin (__main__.NewAudit.test_dns_rebinding_pin) ... ok
+test_duplicate_definitions (__main__.NewAudit.test_duplicate_definitions) ... ok
+test_endpoint_partial_round_recovery (__main__.NewAudit.test_endpoint_partial_round_recovery) ... ok
+test_global_recovery_unrelated_sample (__main__.NewAudit.test_global_recovery_unrelated_sample) ... ok
+test_http_fallback_masks_tls (__main__.NewAudit.test_http_fallback_masks_tls) ... ok
+test_json_secret (__main__.NewAudit.test_json_secret) ... ok
+test_log_threshold_across_runs (__main__.NewAudit.test_log_threshold_across_runs) ... ok
+test_loopback_rejected_by_default (__main__.NewAudit.test_loopback_rejected_by_default) ... ok
+test_modsec_standalone (__main__.NewAudit.test_modsec_standalone) ... ok
+test_old_key_migration (__main__.NewAudit.test_old_key_migration) ... ok
+test_old_log_rotation_tail (__main__.NewAudit.test_old_log_rotation_tail) ... ok
+test_partial_raw_secret_not_persisted (__main__.NewAudit.test_partial_raw_secret_not_persisted) ... ok
+test_recovery_delivered_once (__main__.NewAudit.test_recovery_delivered_once) ... ok
+test_selftest (__main__.NewAudit.test_selftest) ... ok
+test_unrelated_reset_not_correlated (__main__.NewAudit.test_unrelated_reset_not_correlated) ... ok
+
+----------------------------------------------------------------------
+Ran 20 tests in 0.467s
+
+OK
+DISCOVERY BUDGET 0.251211627968587
+RECOVERY DELIVERY 1 open alerts [] history 1
+EXIT:0
+=== 3.11 Pruebas_integracion_Nova_1.5.3.py ===
+test_ack_migration_persisted (__main__.Integration.test_ack_migration_persisted) ... ok
+test_buffer_count_unrelated_event (__main__.Integration.test_buffer_count_unrelated_event) ... ok
+test_buffer_pair_not_two_open (__main__.Integration.test_buffer_pair_not_two_open) ... ok
+test_cgnat_blocked (__main__.Integration.test_cgnat_blocked) ... ok
+test_disabled_no_pending_recovery_delivery (__main__.Integration.test_disabled_no_pending_recovery_delivery) ... ok
+test_long_partial_line_across_persisted_cycles (__main__.Integration.test_long_partial_line_across_persisted_cycles) ... ok
+test_manual_web_does_not_clear_nonweb_alert (__main__.Integration.test_manual_web_does_not_clear_nonweb_alert) ... ok
+test_raw_endpoint_key (__main__.Integration.test_raw_endpoint_key) ... ok
+test_rotation_large_unread_tail (__main__.Integration.test_rotation_large_unread_tail) ... ok
+test_stale_recovery_removed_on_reopen (__main__.Integration.test_stale_recovery_removed_on_reopen) ... ok
+test_telegram_failure_retry (__main__.Integration.test_telegram_failure_retry) ... ok
+
+----------------------------------------------------------------------
+Ran 11 tests in 0.023s
+
+OK
+EXIT:0
+=== 3.11 Pruebas_nuevas_Nova_1.5.7.py ===
+test_apache_local_time (__main__.New.test_apache_local_time) ... ok
+test_expected_403_old_evidence_not_close_dns_failure (__main__.New.test_expected_403_old_evidence_not_close_dns_failure) ... ok
+test_missing_script_not_fastcgi_outage (__main__.New.test_missing_script_not_fastcgi_outage) ... ok
+test_old_log_does_not_trigger_fallback (__main__.New.test_old_log_does_not_trigger_fallback) ... ok
+test_warning_evicted_by_other_domain (__main__.New.test_warning_evicted_by_other_domain) ... ok
+test_warning_missing_log_no_recovery (__main__.New.test_warning_missing_log_no_recovery) ... ok
+test_warning_no_scan_no_recovery (__main__.New.test_warning_no_scan_no_recovery) ... ok
+test_warning_not_fastcgi_outage (__main__.New.test_warning_not_fastcgi_outage) ... ok
+test_warning_recovery_after_two_actual_scans (__main__.New.test_warning_recovery_after_two_actual_scans) ... ok
+
+----------------------------------------------------------------------
+Ran 9 tests in 0.100s
+
+OK
+EXIT:0
+=== 3.11 Pruebas_limites_Nova_1.5.8.py ===
+test_double_rotation_while_first_drains (__main__.Limits.test_double_rotation_while_first_drains) ... ok
+test_initial_baseline_not_repeated_after_partial (__main__.Limits.test_initial_baseline_not_repeated_after_partial) ... ok
+test_long_line_followed_by_crlf_record (__main__.Limits.test_long_line_followed_by_crlf_record) ... ok
+test_modsec_upgrade_does_not_orphan_alert_ack (__main__.Limits.test_modsec_upgrade_does_not_orphan_alert_ack) ... ok
+test_pending_recovery_cancel_on_first_failed_probe (__main__.Limits.test_pending_recovery_cancel_on_first_failed_probe) ... ok
+test_s3_preserves_absence_of_web_module (__main__.Limits.test_s3_preserves_absence_of_web_module) ... ok
+test_s3_preserves_malformed_web_state_without_crashing (__main__.Limits.test_s3_preserves_malformed_web_state_without_crashing) ... ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 0.027s
+
+OK
+EXIT:0
+=== 3.11 Pruebas_persistencia_Nova_1.5.9.py ===
+test_cli_web_persist_preserves_newer_host_data (__main__.Persist.test_cli_web_persist_preserves_newer_host_data) ... ok
+test_global_recovery_cancel_on_single_failing_domain (__main__.Persist.test_global_recovery_cancel_on_single_failing_domain) ... ok
+test_modsec_ack_and_mute_survive_disk (__main__.Persist.test_modsec_ack_and_mute_survive_disk) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.015s
+
+OK
+EXIT:0
+
+=== resumen ===
+Regresión original 24/24
+Adicionales 20/20
+Integración 11/11
+Auditoría 1.5.7 9/9
+Auditoría 1.5.8 7/7
+Persistencia 1.5.9 3/3
+TOTAL 74/74 en Python 3.12.3 y 74/74 en Python 3.11.18
+Gramática Python 3.6: OK
+Intérprete Python 3.6 real: no disponible
+Suites originales: sin modificar
+Despliegue: no realizado
+
+=== comprobaciones locales adicionales ===
+Revocación OCC de ACK y mute antes de persist_state: no se restauran; el ACK de host concurrente se conserva.
+Recarga tras persistir: ACK, mute y alerta notificada quedan en el identificador correlacionado.
+persist_state S3: no migra ACK web ni altera web_health.
+global_stack: un dominio afectado en fallo cancela la recuperación y deja la alerta abierta.
+Ronda HTTP parcial: no envía RECUPERADO y reabre la incidencia multidominio.
+Web Health desactivado: la alerta global permanece y no hay Telegram.
+Mantenimiento con un dominio afectado en fallo: no envía recuperación.

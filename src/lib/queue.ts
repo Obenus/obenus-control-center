@@ -28,7 +28,12 @@ export type NovaJobName =
     | 'nova-test-telegram'
     | 'nova-configure'
     | 'nova-refresh-all'
-    | 'nova-bulk-update';
+    | 'nova-bulk-update'
+    | 'nova-auto-update'
+    | 'nova-repair-private-tmp'
+    | 'nova-docker-app-update'
+    | 'nova-setup-compose-updates'
+    | 'nova-docker-auto-updates';
 
 export async function enqueueNovaJob(
     name: NovaJobName,

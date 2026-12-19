@@ -4,18 +4,37 @@ import { loadOfficialAgent, saveOfficialAgent, validateAgentContent } from "@/co
 import { logAudit } from "@/lib/audit";
 import { enqueueNovaJob } from "@/lib/queue";
 
-export async function GET() {
+export async function GET(req: Request) {
     const admin = await requireAdmin();
     if (admin.error) return admin.error;
 
     try {
         const agent = await loadOfficialAgent();
+        const wantDownload = new URL(req.url).searchParams.get("download") === "1";
+
+        if (wantDownload) {
+            const safeVer = String(agent.version || "unknown").replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 32);
+            const fileName = `obenus-nova-${safeVer}.py`;
+            return new NextResponse(new Uint8Array(agent.content), {
+                status: 200,
+                headers: {
+                    "Content-Type": "text/x-python; charset=utf-8",
+                    "Content-Disposition": `attachment; filename="${fileName}"`,
+                    "Content-Length": String(agent.content.length),
+                    "X-NOVA-Version": agent.version,
+                    "X-NOVA-SHA256": agent.sha256,
+                    "Cache-Control": "no-store",
+                },
+            });
+        }
+
         return NextResponse.json({
             version: agent.version,
             sha256: agent.sha256,
             source: agent.source,
             updatedAt: agent.updatedAt || null,
             sizeBytes: agent.content.length,
+            downloadUrl: "/api/nova/agent?download=1",
         });
     } catch (e: any) {
         return NextResponse.json({ error: e?.message || "No se pudo cargar el agente" }, { status: 500 });

@@ -3,10 +3,12 @@
 import { signIn } from "next-auth/react";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Command } from "lucide-react";
+import { Command, Moon, Sun } from "lucide-react";
+import { useObTheme } from "@/components/providers/ThemeProvider";
 
 export default function LoginPage() {
     const router = useRouter();
+    const { theme, toggleTheme } = useObTheme();
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
     const [totp, setTotp] = useState("");
@@ -36,7 +38,6 @@ export default function LoginPage() {
             return;
         }
 
-        // Tras login OK con código 2FA, opcionalmente recordar navegador 30 días
         if (rememberDevice && totp.trim()) {
             try {
                 await fetch("/api/account/2fa/trust-device", {
@@ -52,37 +53,73 @@ export default function LoginPage() {
         router.push("/dashboard");
     };
 
-    return (
-        <main className="min-h-screen w-full flex items-center justify-center relative overflow-hidden">
-            <div className="absolute top-[10%] left-[20%] w-[500px] h-[500px] bg-sky-500/10 rounded-full blur-[120px] pointer-events-none mix-blend-screen" />
-            <div className="absolute bottom-[10%] right-[20%] w-[600px] h-[600px] bg-violet-600/10 rounded-full blur-[150px] pointer-events-none mix-blend-screen" />
+    const fieldClass =
+        "w-full px-5 py-3.5 rounded-xl focus:outline-none focus:ring-1 transition-all text-sm font-medium border";
 
-            <div className="w-full max-w-[420px] z-10 p-6 animate-in slide-in-from-bottom-8 fade-in duration-700">
-                <div className="glass-card animated-border rounded-[2rem] p-10 flex flex-col items-center">
+    return (
+        <main
+            className={`dd-root ${theme === "day" ? "dd-day" : "dd-night"} min-h-screen w-full flex items-center justify-center relative overflow-hidden`}
+        >
+            <button
+                type="button"
+                onClick={toggleTheme}
+                className="absolute top-4 right-4 z-20 flex items-center gap-2 rounded-full border px-2 py-1.5"
+                style={{ borderColor: "var(--dd-border)", background: "var(--dd-bg-elev)" }}
+                aria-label="Alternar tema"
+            >
+                <Sun className="w-3.5 h-3.5" style={{ color: theme === "day" ? "var(--dd-sky-strong)" : "var(--dd-muted)" }} />
+                <span className="relative w-10 h-5 rounded-full" style={{ background: "var(--dd-bg-soft)" }}>
+                    <span
+                        className="dd-theme-thumb absolute top-0.5 left-0.5 w-4 h-4 rounded-full"
+                        style={{ background: "var(--dd-sky-strong)" }}
+                    />
+                </span>
+                <Moon className="w-3.5 h-3.5" style={{ color: theme === "night" ? "var(--dd-sky)" : "var(--dd-muted)" }} />
+            </button>
+
+            <div className="w-full max-w-[420px] z-10 p-6">
+                <div className="dd-card dd-card-static animated-border rounded-[2rem] p-10 flex flex-col items-center" style={{ boxShadow: "var(--dd-shadow)" }}>
                     <div className="relative mb-6 group">
-                        <div className="absolute inset-0 bg-gradient-to-tr from-sky-400 to-indigo-500 rounded-2xl blur-lg opacity-40 group-hover:opacity-60 transition-opacity duration-500"></div>
-                        <div className="relative w-16 h-16 bg-gradient-to-tr from-[#0f172a] to-[#1e293b] border border-white/10 rounded-2xl shadow-xl flex items-center justify-center">
-                            <Command className="w-8 h-8 text-sky-400 group-hover:scale-110 transition-transform duration-500" />
+                        <div
+                            className="absolute inset-0 rounded-2xl blur-lg opacity-40 group-hover:opacity-60 transition-opacity duration-500"
+                            style={{ background: "linear-gradient(135deg, var(--dd-sky), var(--dd-sky-strong))" }}
+                        />
+                        <div
+                            className="relative w-16 h-16 rounded-2xl shadow-xl flex items-center justify-center border"
+                            style={{
+                                background: "linear-gradient(135deg, var(--dd-sky), var(--dd-sky-strong))",
+                                borderColor: "var(--dd-border)",
+                            }}
+                        >
+                            <Command className="w-8 h-8 text-white group-hover:scale-110 transition-transform duration-500" />
                         </div>
                     </div>
 
-                    <h1 className="font-display text-3xl font-semibold text-transparent bg-clip-text bg-gradient-to-br from-white to-white/60 tracking-tight mb-2">
+                    <h1 className="dd-display text-3xl font-semibold tracking-tight mb-2" style={{ color: "var(--dd-ink)" }}>
                         Obenus Control
                     </h1>
-                    <p className="text-sm font-medium text-slate-400/80 mb-8 text-center px-4 leading-relaxed tracking-wide">
+                    <p className="text-sm font-medium mb-8 text-center px-4 leading-relaxed tracking-wide" style={{ color: "var(--dd-muted)" }}>
                         Infraestructura centralizada de alto rendimiento.
                     </p>
 
                     <form onSubmit={handleSubmit} className="w-full space-y-5">
                         {error && (
-                            <div className="p-4 rounded-xl bg-red-500/10 border border-red-500/20 flex items-center gap-3 animate-in fade-in zoom-in-95">
-                                <span className="w-2 h-2 rounded-full bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.8)]"></span>
-                                <p className="text-red-400 text-xs font-medium tracking-wide">{error}</p>
+                            <div
+                                className="p-4 rounded-xl flex items-center gap-3 border"
+                                style={{ background: "color-mix(in srgb, var(--dd-danger) 12%, transparent)", borderColor: "color-mix(in srgb, var(--dd-danger) 30%, transparent)" }}
+                            >
+                                <span className="w-2 h-2 rounded-full shrink-0" style={{ background: "var(--dd-danger)" }} />
+                                <p className="text-xs font-medium tracking-wide" style={{ color: "var(--dd-danger)" }}>
+                                    {error}
+                                </p>
                             </div>
                         )}
 
                         <div className="space-y-2 group/input">
-                            <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest ml-1 transition-colors group-focus-within/input:text-sky-400">
+                            <label
+                                className="text-[10px] font-bold uppercase tracking-widest ml-1 transition-colors"
+                                style={{ color: "var(--dd-muted)" }}
+                            >
                                 Identidad
                             </label>
                             <input
@@ -90,13 +127,21 @@ export default function LoginPage() {
                                 required
                                 value={email}
                                 onChange={(e) => setEmail(e.target.value)}
-                                className="w-full px-5 py-3.5 bg-black/20 border border-white/5 rounded-xl focus:outline-none focus:bg-black/40 focus:border-sky-500/50 focus:ring-1 focus:ring-sky-500/50 transition-all text-white placeholder-slate-700/50 text-sm font-medium shadow-inner shadow-black/50"
+                                className={fieldClass}
+                                style={{
+                                    background: "var(--dd-bg-soft)",
+                                    borderColor: "var(--dd-border)",
+                                    color: "var(--dd-ink)",
+                                }}
                                 placeholder="admin@obenus.local"
                             />
                         </div>
 
                         <div className="space-y-2 group/input">
-                            <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest ml-1 transition-colors group-focus-within/input:text-sky-400">
+                            <label
+                                className="text-[10px] font-bold uppercase tracking-widest ml-1"
+                                style={{ color: "var(--dd-muted)" }}
+                            >
                                 Código de Acceso
                             </label>
                             <input
@@ -104,13 +149,21 @@ export default function LoginPage() {
                                 required
                                 value={password}
                                 onChange={(e) => setPassword(e.target.value)}
-                                className="w-full px-5 py-3.5 bg-black/20 border border-white/5 rounded-xl focus:outline-none focus:bg-black/40 focus:border-sky-500/50 focus:ring-1 focus:ring-sky-500/50 transition-all text-white placeholder-slate-700/50 text-sm font-medium shadow-inner shadow-black/50"
+                                className={fieldClass}
+                                style={{
+                                    background: "var(--dd-bg-soft)",
+                                    borderColor: "var(--dd-border)",
+                                    color: "var(--dd-ink)",
+                                }}
                                 placeholder="••••••••••"
                             />
                         </div>
 
                         <div className="space-y-2 group/input">
-                            <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest ml-1 transition-colors group-focus-within/input:text-sky-400">
+                            <label
+                                className="text-[10px] font-bold uppercase tracking-widest ml-1"
+                                style={{ color: "var(--dd-muted)" }}
+                            >
                                 Código 2FA (si está activo)
                             </label>
                             <input
@@ -119,7 +172,12 @@ export default function LoginPage() {
                                 autoComplete="one-time-code"
                                 value={totp}
                                 onChange={(e) => setTotp(e.target.value)}
-                                className="w-full px-5 py-3.5 bg-black/20 border border-white/5 rounded-xl focus:outline-none focus:bg-black/40 focus:border-sky-500/50 focus:ring-1 focus:ring-sky-500/50 transition-all text-white placeholder-slate-700/50 text-sm font-medium tracking-widest text-center"
+                                className={`${fieldClass} tracking-widest text-center`}
+                                style={{
+                                    background: "var(--dd-bg-soft)",
+                                    borderColor: "var(--dd-border)",
+                                    color: "var(--dd-ink)",
+                                }}
                                 placeholder="000000"
                                 maxLength={6}
                             />
@@ -130,22 +188,15 @@ export default function LoginPage() {
                                 type="checkbox"
                                 checked={rememberDevice}
                                 onChange={(e) => setRememberDevice(e.target.checked)}
-                                className="mt-0.5 rounded border-slate-600 bg-transparent"
+                                className="mt-0.5 rounded"
                             />
-                            <span className="text-xs text-slate-400 leading-relaxed">
+                            <span className="text-xs leading-relaxed" style={{ color: "var(--dd-muted)" }}>
                                 Recordar este dispositivo 30 días (no pedir 2FA en este navegador)
                             </span>
                         </label>
 
-                        <button
-                            type="submit"
-                            disabled={loading}
-                            className="relative w-full mt-4 px-4 py-4 rounded-xl overflow-hidden font-medium text-sm transition-all focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-2 focus:ring-offset-[#050508] disabled:opacity-50 disabled:cursor-not-allowed group"
-                        >
-                            <div className="absolute inset-0 bg-gradient-to-r from-sky-500 to-indigo-600 transition-transform duration-700 group-hover:scale-[1.05]" />
-                            <span className="relative z-10 flex items-center justify-center text-white tracking-wide font-display font-semibold">
-                                {loading ? "Verificando…" : "Acceder al Sistema"}
-                            </span>
+                        <button type="submit" disabled={loading} className="dd-btn dd-btn-primary w-full mt-4 py-4 disabled:opacity-50 disabled:cursor-not-allowed">
+                            {loading ? "Verificando…" : "Acceder al Sistema"}
                         </button>
                     </form>
                 </div>

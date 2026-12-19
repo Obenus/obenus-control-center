@@ -51,3 +51,7 @@ agents/*
 # Postgres dumps
 backups/*
 !backups/.gitkeep
+
+# python
+__pycache__/
+*.py[cod]

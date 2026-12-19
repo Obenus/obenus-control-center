@@ -31,6 +31,19 @@ export async function POST(req: Request) {
             alertsEnabled: typeof body.alertsEnabled === "boolean" ? body.alertsEnabled : undefined,
             dailyReportEnabled: typeof body.dailyReportEnabled === "boolean" ? body.dailyReportEnabled : undefined,
             reportHour,
+            reportTimezone: typeof body.reportTimezone === "string" ? body.reportTimezone : undefined,
+            reportOnlyProblems: typeof body.reportOnlyProblems === "boolean" ? body.reportOnlyProblems : undefined,
+            reportSkipIfOk: typeof body.reportSkipIfOk === "boolean" ? body.reportSkipIfOk : undefined,
+            systemdFailedEnabled: typeof body.systemdFailedEnabled === "boolean" ? body.systemdFailedEnabled : undefined,
+            dockerIgnoreNamePatterns: Array.isArray(body.dockerIgnoreNamePatterns)
+                ? body.dockerIgnoreNamePatterns
+                : typeof body.dockerIgnoreNamePatterns === "string"
+                    ? body.dockerIgnoreNamePatterns.split(/[,;\s]+/)
+                    : undefined,
+            maintenance: body.maintenance && typeof body.maintenance === "object" ? body.maintenance : undefined,
+            criticalWebhookUrl: typeof body.criticalWebhookUrl === "string" ? body.criticalWebhookUrl : undefined,
+            emailCriticalFromNova:
+                typeof body.emailCriticalFromNova === "boolean" ? body.emailCriticalFromNova : undefined,
             thresholds: body.thresholds && typeof body.thresholds === "object" ? body.thresholds : undefined,
         });
 

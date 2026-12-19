@@ -10,6 +10,7 @@ import path from "path";
 import { compareAgentHash, parseAgentMeta, validateAgentContent } from "./agentPackage";
 import { redactSecrets } from "../../lib/novaConfig";
 import { statusLabel } from "./statusLabel";
+import { sanitizeWebHealthSettings, webHealthSettingsToAgent, webHealthSupported } from "./webHealthConfig";
 
 const agentPath = path.join(process.cwd(), "obenus-nova.py");
 
@@ -68,6 +69,34 @@ describe("statusLabel", () => {
         assert.equal(statusLabel("UPDATE_AVAILABLE"), "Actualización disponible");
         assert.equal(statusLabel("CONNECTION_ERROR"), "Error de conexión");
         assert.equal(statusLabel("INSTALL_ERROR"), "Error de instalación");
+    });
+});
+
+describe("webHealthConfig", () => {
+    it("solo acepta Nova 1.5 o superior", () => {
+        assert.equal(webHealthSupported("1.4.1"), false);
+        assert.equal(webHealthSupported("1.5.0"), true);
+        assert.equal(webHealthSupported("1.5.10"), true);
+        assert.equal(webHealthSupported(null), false);
+    });
+
+    it("sanea dominios y deja el módulo apagado por defecto", () => {
+        const clean = sanitizeWebHealthSettings({
+            enabled: true,
+            authOkDomains: "Non.ProBetaX.es, malo, non.probetax.es",
+            excludeDomains: ["evil.com; rm", "ok.example.com"],
+            httpIntervalSeconds: 5,
+            minSeverity: "urgente",
+        });
+        assert.equal(clean.enabled, true);
+        assert.deepEqual(clean.authOkDomains, ["non.probetax.es"]);
+        assert.deepEqual(clean.excludeDomains, ["ok.example.com"]);
+        assert.equal(clean.httpIntervalSeconds, 60);
+        assert.equal(clean.minSeverity, "medium");
+        assert.equal(sanitizeWebHealthSettings({}).enabled, false);
+        const agent = webHealthSettingsToAgent(clean);
+        assert.equal(agent.web_health_enabled, true);
+        assert.deepEqual(agent.web_health_auth_ok_domains, ["non.probetax.es"]);
     });
 });
 

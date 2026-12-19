@@ -1,0 +1,534 @@
+/* Obenus Hub design-demo — tokens, shell, motion */
+
+.dd-root {
+  --dd-sky: #38bdf8;
+  --dd-sky-strong: #0ea5e9;
+  --dd-ok: #34d399;
+  --dd-warn: #fbbf24;
+  --dd-danger: #f87171;
+  --dd-radius: 1.35rem;
+  --dd-radius-sm: 0.9rem;
+  --dd-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --dd-dur: 420ms;
+  --dd-rail: 4.5rem;
+  --dd-sidebar: 16.5rem;
+  --dd-bottom: 4.25rem;
+  min-height: 100vh;
+  font-family: var(--font-inter), system-ui, sans-serif;
+  transition:
+    background-color var(--dd-dur) var(--dd-ease),
+    color var(--dd-dur) var(--dd-ease);
+}
+
+.dd-root.dd-day {
+  --dd-bg: #f3f5f8;
+  --dd-bg-elev: #ffffff;
+  --dd-bg-soft: #eef2f6;
+  --dd-ink: #0f172a;
+  --dd-muted: #64748b;
+  --dd-border: rgba(15, 23, 42, 0.08);
+  --dd-shadow: 0 18px 40px -24px rgba(15, 23, 42, 0.28);
+  --dd-glow: 0 0 0 1px rgba(14, 165, 233, 0.18), 0 12px 32px -16px rgba(14, 165, 233, 0.45);
+  --dd-glass: rgba(255, 255, 255, 0.72);
+  --dd-contrast: #0b1220;
+  --dd-contrast-ink: #f8fafc;
+  --dd-aurora: radial-gradient(ellipse 80% 50% at 10% -10%, rgba(56, 189, 248, 0.18), transparent 55%),
+    radial-gradient(ellipse 60% 40% at 100% 0%, rgba(125, 211, 252, 0.12), transparent 50%);
+  background: var(--dd-aurora), var(--dd-bg);
+  color: var(--dd-ink);
+}
+
+.dd-root.dd-night {
+  --dd-bg: #050508;
+  --dd-bg-elev: rgba(255, 255, 255, 0.04);
+  --dd-bg-soft: rgba(255, 255, 255, 0.045);
+  --dd-ink: #f1f5f9;
+  --dd-muted: #94a3b8;
+  --dd-border: rgba(255, 255, 255, 0.08);
+  --dd-shadow: 0 24px 48px -28px rgba(0, 0, 0, 0.75);
+  --dd-glow: 0 0 0 1px rgba(56, 189, 248, 0.28), 0 16px 40px -18px rgba(56, 189, 248, 0.35);
+  --dd-glass: rgba(12, 16, 24, 0.72);
+  --dd-contrast: #0ea5e9;
+  --dd-contrast-ink: #041018;
+  --dd-aurora: radial-gradient(circle at 20% -10%, rgba(56, 189, 248, 0.16), transparent 55%),
+    radial-gradient(circle at 90% 110%, rgba(14, 165, 233, 0.1), transparent 50%);
+  background: var(--dd-aurora), var(--dd-bg);
+  color: var(--dd-ink);
+}
+
+.dd-display {
+  font-family: var(--font-outfit), var(--font-inter), sans-serif;
+}
+
+.dd-shell {
+  display: flex;
+  min-height: 100vh;
+}
+
+.dd-sidebar {
+  position: sticky;
+  top: 0.75rem;
+  align-self: flex-start;
+  height: calc(100vh - 1.5rem);
+  margin: 0.75rem 0 0.75rem 0.75rem;
+  width: var(--dd-sidebar);
+  border-radius: 1.75rem;
+  border: 1px solid var(--dd-border);
+  background: var(--dd-glass);
+  backdrop-filter: blur(28px) saturate(1.2);
+  box-shadow: var(--dd-shadow);
+  display: flex;
+  flex-direction: column;
+  transition: width var(--dd-dur) var(--dd-ease);
+  overflow: hidden;
+  z-index: 40;
+}
+
+.dd-root[data-collapsed="true"] .dd-sidebar {
+  width: var(--dd-rail);
+}
+
+/* Keep logo + pin stacked in rail so pin stays reachable without shifting nav icons */
+.dd-root[data-collapsed="true"] .dd-sidebar-head {
+  flex-direction: column;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.dd-root[data-collapsed="true"] .dd-pin-btn {
+  margin-inline: auto;
+}
+
+.dd-sidebar-label {
+  white-space: nowrap;
+  overflow: hidden;
+  opacity: 1;
+  max-width: 12rem;
+  transition:
+    opacity 220ms var(--dd-ease),
+    max-width var(--dd-dur) var(--dd-ease),
+    margin var(--dd-dur) var(--dd-ease);
+}
+
+.dd-root[data-collapsed="true"] .dd-sidebar .dd-sidebar-label {
+  opacity: 0;
+  max-width: 0;
+  margin: 0 !important;
+  pointer-events: none;
+}
+
+.dd-nav-btn {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start; /* same icon X position collapsed + expanded */
+  gap: 0.75rem;
+  width: 100%;
+  border-radius: 1rem;
+  padding: 0.7rem 0.75rem;
+  color: var(--dd-muted);
+  transition:
+    background 220ms var(--dd-ease),
+    color 220ms var(--dd-ease),
+    transform 220ms var(--dd-ease);
+  position: relative;
+}
+
+.dd-nav-btn:hover {
+  color: var(--dd-ink);
+  background: color-mix(in srgb, var(--dd-sky) 10%, transparent);
+}
+
+.dd-nav-btn[data-active="true"] {
+  color: var(--dd-ink);
+  background: color-mix(in srgb, var(--dd-sky) 16%, transparent);
+}
+
+.dd-nav-btn[data-active="true"] .dd-nav-ico {
+  background: #fff;
+  color: #0f172a;
+  box-shadow: 0 8px 20px -10px rgba(15, 23, 42, 0.55);
+}
+
+.dd-root.dd-day .dd-nav-btn[data-active="true"] .dd-nav-ico {
+  background: var(--dd-sky-strong);
+  color: #fff;
+}
+
+.dd-nav-ico {
+  width: 2.15rem;
+  height: 2.15rem;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition:
+    background 220ms var(--dd-ease),
+    color 220ms var(--dd-ease),
+    transform 220ms var(--dd-ease),
+    box-shadow 220ms var(--dd-ease);
+}
+
+.dd-nav-btn:hover .dd-nav-ico {
+  transform: scale(1.05);
+}
+
+.dd-cat-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.45rem 0.75rem;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--dd-muted);
+}
+
+.dd-cat-toggle:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.dd-pin-btn {
+  width: 2rem;
+  height: 2rem;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--dd-border);
+  color: var(--dd-muted);
+  background: var(--dd-bg-soft);
+  flex-shrink: 0;
+  transition:
+    background 220ms var(--dd-ease),
+    color 220ms var(--dd-ease),
+    border-color 220ms var(--dd-ease),
+    transform 220ms var(--dd-ease);
+}
+
+.dd-pin-btn:hover {
+  color: var(--dd-sky-strong);
+  border-color: color-mix(in srgb, var(--dd-sky) 45%, transparent);
+  transform: scale(1.08);
+}
+
+.dd-pin-btn[data-pinned="true"] {
+  color: #fff;
+  background: linear-gradient(135deg, var(--dd-sky), var(--dd-sky-strong));
+  border-color: transparent;
+  box-shadow: 0 8px 18px -10px var(--dd-sky-strong);
+}
+
+.dd-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  border-radius: 999px;
+  padding: 0.55rem 1rem;
+  font-size: 0.75rem;
+  font-weight: 650;
+  border: 1px solid transparent;
+  transition: transform 200ms var(--dd-ease), box-shadow 200ms var(--dd-ease), filter 200ms var(--dd-ease);
+}
+
+.dd-btn:hover {
+  transform: scale(1.04);
+  filter: brightness(1.05);
+}
+
+.dd-btn-primary {
+  color: #fff;
+  background: linear-gradient(135deg, var(--dd-sky), var(--dd-sky-strong));
+  box-shadow: 0 10px 22px -14px var(--dd-sky-strong);
+}
+
+.dd-btn-success {
+  color: #052e1c;
+  background: linear-gradient(135deg, #6ee7b7, var(--dd-ok));
+}
+
+.dd-btn-warn {
+  color: #422006;
+  background: linear-gradient(135deg, #fde68a, var(--dd-warn));
+}
+
+.dd-btn-danger {
+  color: #fff;
+  background: linear-gradient(135deg, #fb7185, var(--dd-danger));
+}
+
+.dd-btn-ghost {
+  color: var(--dd-ink);
+  background: var(--dd-bg-soft);
+  border-color: var(--dd-border);
+}
+
+.dd-btn-link {
+  color: var(--dd-sky-strong);
+  background: transparent;
+  padding-inline: 0.25rem;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.dd-cat-body {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows 320ms var(--dd-ease), opacity 220ms ease;
+  opacity: 1;
+}
+
+.dd-cat-body[data-open="false"] {
+  grid-template-rows: 0fr;
+  opacity: 0.35;
+}
+
+.dd-cat-body > div {
+  overflow: hidden;
+}
+
+.dd-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  padding-bottom: calc(var(--dd-bottom) + 1rem);
+}
+
+@media (min-width: 768px) {
+  .dd-main {
+    padding-bottom: 1rem;
+  }
+}
+
+.dd-card {
+  background: var(--dd-bg-elev);
+  border: 1px solid var(--dd-border);
+  border-radius: var(--dd-radius);
+  box-shadow: var(--dd-shadow);
+  backdrop-filter: blur(22px);
+  transition:
+    transform 280ms var(--dd-ease),
+    box-shadow 280ms var(--dd-ease),
+    border-color 280ms var(--dd-ease),
+    background-color var(--dd-dur) var(--dd-ease);
+}
+
+.dd-card:hover {
+  transform: translateY(-3px);
+  box-shadow: var(--dd-glow);
+}
+
+.dd-card-link {
+  cursor: pointer;
+  transform-origin: center center;
+}
+
+.dd-card-link:hover {
+  transform: scale(1.035) translateY(-2px);
+  box-shadow: var(--dd-glow);
+}
+
+.dd-card-static:hover {
+  transform: none;
+  box-shadow: var(--dd-shadow);
+}
+
+.dd-stagger > * {
+  opacity: 0;
+  animation: dd-rise 700ms var(--dd-ease) forwards;
+}
+
+.dd-stagger > *:nth-child(1) { animation-delay: 40ms; }
+.dd-stagger > *:nth-child(2) { animation-delay: 100ms; }
+.dd-stagger > *:nth-child(3) { animation-delay: 160ms; }
+.dd-stagger > *:nth-child(4) { animation-delay: 220ms; }
+.dd-stagger > *:nth-child(5) { animation-delay: 280ms; }
+.dd-stagger > *:nth-child(6) { animation-delay: 340ms; }
+.dd-stagger > *:nth-child(7) { animation-delay: 400ms; }
+.dd-stagger > *:nth-child(8) { animation-delay: 460ms; }
+
+@keyframes dd-rise {
+  from { opacity: 0; transform: translateY(16px) scale(0.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.dd-pulse { animation: dd-pulse 2.2s ease-in-out infinite; }
+@keyframes dd-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.35); }
+  50% { box-shadow: 0 0 0 8px rgba(56, 189, 248, 0); }
+}
+
+.dd-pulse-warn { animation: dd-pulse-warn 2s ease-in-out infinite; }
+@keyframes dd-pulse-warn {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(251, 191, 36, 0.4); }
+  50% { box-shadow: 0 0 0 7px rgba(251, 191, 36, 0); }
+}
+
+.dd-bar {
+  height: 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--dd-muted) 22%, transparent);
+  overflow: hidden;
+}
+.dd-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--dd-sky), var(--dd-sky-strong));
+  transform-origin: left;
+  animation: dd-grow 900ms var(--dd-ease) both;
+}
+@keyframes dd-grow {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+.dd-spark {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 28px;
+}
+.dd-spark i {
+  flex: 1;
+  border-radius: 3px 3px 1px 1px;
+  background: linear-gradient(180deg, var(--dd-sky), transparent);
+  opacity: 0.85;
+  animation: dd-spark 1.2s var(--dd-ease) both;
+}
+@keyframes dd-spark {
+  from { transform: scaleY(0.2); opacity: 0; }
+  to { transform: scaleY(1); opacity: 0.85; }
+}
+
+.dd-theme-thumb {
+  transition: transform 360ms var(--dd-ease), background 360ms var(--dd-ease);
+}
+.dd-root.dd-night .dd-theme-thumb {
+  transform: translateX(1.35rem);
+}
+
+.dd-chart-line {
+  stroke-dasharray: 240;
+  stroke-dashoffset: 240;
+  animation: dd-draw 1.4s var(--dd-ease) 0.3s forwards;
+}
+@keyframes dd-draw {
+  to { stroke-dashoffset: 0; }
+}
+
+/* Mobile bottom bar */
+.dd-bottom {
+  position: fixed;
+  left: 0.75rem;
+  right: 0.75rem;
+  bottom: 0.75rem;
+  z-index: 50;
+  height: var(--dd-bottom);
+  border-radius: 1.35rem;
+  border: 1px solid var(--dd-border);
+  background: var(--dd-glass);
+  backdrop-filter: blur(24px) saturate(1.15);
+  box-shadow: var(--dd-shadow);
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  padding: 0 0.35rem;
+}
+
+.dd-bottom button {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.15rem;
+  color: var(--dd-muted);
+  font-size: 10px;
+  font-weight: 600;
+  padding: 0.35rem;
+  border-radius: 0.85rem;
+}
+
+.dd-bottom button[data-active="true"] {
+  color: var(--dd-sky-strong);
+}
+
+.dd-drawer {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  pointer-events: none;
+}
+
+.dd-drawer[data-open="true"] {
+  pointer-events: auto;
+}
+
+.dd-drawer-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.45);
+  opacity: 0;
+  transition: opacity 280ms var(--dd-ease);
+}
+
+.dd-drawer[data-open="true"] .dd-drawer-backdrop {
+  opacity: 1;
+}
+
+.dd-drawer-panel {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: min(20rem, 88vw);
+  background: var(--dd-glass);
+  backdrop-filter: blur(28px);
+  border-right: 1px solid var(--dd-border);
+  transform: translateX(-105%);
+  transition: transform 360ms var(--dd-ease);
+  padding: 1rem;
+  overflow-y: auto;
+}
+
+.dd-drawer[data-open="true"] .dd-drawer-panel {
+  transform: translateX(0);
+}
+
+@media (max-width: 767px) {
+  .dd-sidebar {
+    display: none;
+  }
+}
+
+@media (min-width: 768px) {
+  .dd-bottom,
+  .dd-drawer {
+    display: none !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dd-stagger > *,
+  .dd-bar > span,
+  .dd-spark i,
+  .dd-chart-line,
+  .dd-pulse,
+  .dd-pulse-warn {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+    stroke-dashoffset: 0 !important;
+  }
+  .dd-sidebar,
+  .dd-sidebar-label,
+  .dd-drawer-panel,
+  .dd-drawer-backdrop {
+    transition: none !important;
+  }
+}

@@ -2,12 +2,17 @@ import { getServerSession } from "next-auth";
 import { NextResponse } from "next/server";
 import { authOptions, prisma } from "./auth";
 import { Server } from "@prisma/client";
+import { findApiKeyBySecret, hasAllScopes, parseScopes, type ReadScope } from "./apiKeys";
 
 export type SessionUser = {
     id: string;
     role: string;
     email?: string | null;
     name?: string | null;
+    /** Presente si autenticó con API key (solo lectura). */
+    viaApiKey?: boolean;
+    apiKeyId?: string;
+    scopes?: ReadScope[];
 };
 
 export async function requireSession(): Promise<
@@ -40,6 +45,67 @@ export async function requireAdmin(): Promise<
         return { error: new NextResponse("Forbidden", { status: 403 }) };
     }
     return result;
+}
+
+/**
+ * Sesión cookie o Bearer occ_… (API key de solo lectura).
+ * Las keys nunca autorizan escritura aunque se pasen scopes incorrectos.
+ */
+export async function requireSessionOrApiKey(
+    req: Request,
+    requiredScopes: ReadScope[] = []
+): Promise<{ user: SessionUser; error?: never } | { user?: never; error: NextResponse }> {
+    const authHeader = req.headers.get("authorization") || "";
+    const bearer = authHeader.match(/^Bearer\s+(\S+)/i)?.[1];
+
+    if (bearer?.startsWith("occ_")) {
+        const row = await findApiKeyBySecret(bearer);
+        if (!row) {
+            return { error: new NextResponse("Unauthorized", { status: 401 }) };
+        }
+        const scopes = parseScopes(row.scopes);
+        if (requiredScopes.length && !hasAllScopes(scopes, requiredScopes)) {
+            return { error: new NextResponse("Forbidden", { status: 403 }) };
+        }
+        const owner = await prisma.user.findUnique({
+            where: { id: row.userId },
+            select: { id: true, role: true, email: true, name: true, isActive: true },
+        });
+        if (!owner?.isActive) {
+            return { error: new NextResponse("Unauthorized", { status: 401 }) };
+        }
+        prisma.apiKey
+            .update({ where: { id: row.id }, data: { lastUsedAt: new Date() } })
+            .catch(() => undefined);
+        return {
+            user: {
+                id: owner.id,
+                role: owner.role,
+                email: owner.email,
+                name: owner.name,
+                viaApiKey: true,
+                apiKeyId: row.id,
+                scopes,
+            },
+        };
+    }
+
+    const session = await requireSession();
+    if (session.error) return session;
+    // Sesión humana: scopes implícitos completos de lectura
+    return {
+        user: {
+            ...session.user,
+            scopes: [
+                "servers:read",
+                "metrics:read",
+                "audit:read",
+                "export:read",
+                "notifications:read",
+                "inventory:read",
+            ],
+        },
+    };
 }
 
 export async function requireServerAccess(

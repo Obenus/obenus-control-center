@@ -15,8 +15,19 @@ export default async function DashboardPage() {
 
     const serverCount = await prisma.server.count({ where: serverWhere });
     const tasksCount = await prisma.taskLog.count({ where: logWhere });
-    const failedTasks = await prisma.taskLog.count({ where: { status: "ERROR", ...logWhere } });
-    const okTasks = tasksCount - failedTasks;
+    // Solo fallos recientes + alertas NOVA activas (no histórico eterno).
+    const since24h = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    const recentFailedTasks = await prisma.taskLog.count({
+        where: { status: "ERROR", startedAt: { gte: since24h }, ...logWhere },
+    });
+    const novaAlertAgg = await prisma.novaAgent.aggregate({
+        _sum: { activeAlerts: true },
+        where: { server: serverWhere },
+    });
+    const failedTasks = recentFailedTasks + (novaAlertAgg._sum.activeAlerts || 0);
+    const okTasks = await prisma.taskLog.count({
+        where: { status: "SUCCESS", startedAt: { gte: since24h }, ...logWhere },
+    });
 
     const recentLogs = await prisma.taskLog.findMany({
         orderBy: { startedAt: "desc" },
@@ -48,8 +59,8 @@ export default async function DashboardPage() {
                 {[
                     { label: "Nodos Activos", value: serverCount.toString(), icon: Server, color: "text-blue-400", bg: "bg-blue-500/10 border-blue-500/20" },
                     { label: "Tareas Ejecutadas", value: tasksCount.toString(), icon: Activity, color: "text-indigo-400", bg: "bg-indigo-500/10 border-indigo-500/20" },
-                    { label: "Alertas o Fallos", value: failedTasks.toString(), icon: AlertTriangle, color: "text-red-400", bg: "bg-red-500/10 border-red-500/20" },
-                    { label: "Tareas Exitosas", value: okTasks.toString(), icon: CheckCircle2, color: "text-emerald-400", bg: "bg-emerald-500/10 border-emerald-500/20" },
+                    { label: "Alertas o Fallos", value: failedTasks.toString(), icon: AlertTriangle, color: failedTasks > 0 ? "text-red-400" : "text-slate-400", bg: failedTasks > 0 ? "bg-red-500/10 border-red-500/20" : "bg-slate-500/10 border-slate-500/20" },
+                    { label: "Exitosas (24h)", value: okTasks.toString(), icon: CheckCircle2, color: "text-emerald-400", bg: "bg-emerald-500/10 border-emerald-500/20" },
                 ].map((stat, i) => (
                     <div key={i} className="glass-card animated-border p-6 rounded-2xl flex items-center justify-between group">
                         <div className="relative z-10">

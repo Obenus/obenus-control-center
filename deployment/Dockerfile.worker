@@ -2,7 +2,10 @@ FROM node:20-alpine AS builder
 WORKDIR /app
 COPY package.json package-lock.json* ./
 RUN npm ci || npm install
+COPY prisma ./prisma
+RUN npx prisma generate
 COPY . .
+# Re-generate after full COPY so schema changes are never overwritten by a host node_modules
 RUN npx prisma generate
 
 FROM node:20-alpine
@@ -12,5 +15,7 @@ COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/prisma ./prisma
 RUN npm install -g tsx
 COPY . .
+# Ensure runtime client matches schema even if COPY brought stale artifacts
+RUN npx prisma generate
 
 CMD ["tsx", "src/worker/index.ts"]

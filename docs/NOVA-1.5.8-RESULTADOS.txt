@@ -1,0 +1,14 @@
+Nova 1.5.8 local. Python Python 3.12.3. Sin despliegue.
+8972ce3684aad1348bcbe1ca2e6d27112ce8d8b5b2f851df2398050062fd9f7b  obenus-nova-1.5.8.py
+
+=== regression 24 ===
+BUDGET 0.03128933906555176
+REDIRECT {'url': 'http://127.0.0.1:41417/', 'ok': True, 'status': 301, 'final_status': 200, 'redirects': [{'status': 301, 'to': 'http://127.0.0.1:41417/ok'}], 'error': None, 'error_class': None, 'dns_ms': 0, 'connect_ms': None, 'tls_ms': None, 'ttfb_ms': 0, 'total_ms': 42, 'bytes': 2, 'protected': False, 'app_error': False, 'origin': 'servidor', 'tls_error': None, 'sample_ts': 1797684034.2551532, 'ttfb_includes_handshake': True}
+=== additional 20 ===
+DISCOVERY BUDGET 0.2506807139143348
+RECOVERY DELIVERY 1 open alerts [] history 1 notifications 2
+=== integration 11 ===
+1 monitorizados / 0 incidencias / 0 omitidos
+1 monitorizados / 0 incidencias / 0 omitidos
+=== new 9 ===
+=== extra 1.5.8 ===

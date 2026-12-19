@@ -1,14 +1,15 @@
 "use client";
 
-import { useEffect, useState, use } from "react";
-import { ArrowLeft, Terminal, Activity, Trash2, Cpu, HardDrive, Network, Play, Box, RotateCw, PauseCircle } from "lucide-react";
+import { useEffect, useState, use, useCallback, useRef } from "react";
+import { ArrowLeft, Terminal, Activity, Trash2, Play, Box, RotateCw, PauseCircle, Maximize2, MoreHorizontal } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, AreaChart, Area } from 'recharts';
-import { Bell, Zap, Sliders, History } from "lucide-react";
+import { Zap, History } from "lucide-react";
 import NovaServerPanel from "@/components/nova/NovaServerPanel";
 import ServerConnectionForm from "@/components/servers/ServerConnectionForm";
 import TaskHistoryTable from "@/components/tasks/TaskHistoryTable";
+import MetricBar, { formatRelative, formatUptime, gbFromMb } from "@/components/metrics/MetricBar";
+import { TelemetryAreaChart, TelemetryExpandModal, type HistoryPoint } from "@/components/metrics/TelemetryCharts";
 import { useSession } from "next-auth/react";
 
 export default function ServerDetailsPage({ params }: { params: Promise<{ id: string }> }) {
@@ -30,10 +31,13 @@ export default function ServerDetailsPage({ params }: { params: Promise<{ id: st
     const [loadingContainers, setLoadingContainers] = useState(true);
     const [containerError, setContainerError] = useState<string | null>(null);
     const [isScheduling, setIsScheduling] = useState<string | null>(null);
-    const [history, setHistory] = useState<any[]>([]);
+    const [history, setHistory] = useState<HistoryPoint[]>([]);
     const [triggers, setTriggers] = useState<any[]>([]);
     const [newTrigger, setNewTrigger] = useState({ metric: 'CPU', condition: 'GT', threshold: 90, actionTaskName: '' });
     const [isAddingTrigger, setIsAddingTrigger] = useState(false);
+    const [telemetryOpen, setTelemetryOpen] = useState(false);
+    const [telemetryMenuOpen, setTelemetryMenuOpen] = useState(false);
+    const metricsAbort = useRef<AbortController | null>(null);
 
     const fetchServer = async () => {
         const res = await fetch(`/api/servers/${id}`);
@@ -141,16 +145,40 @@ export default function ServerDetailsPage({ params }: { params: Promise<{ id: st
         setTriggers(triggers.filter(t => t.id !== tid));
     };
 
-    const fetchMetrics = async () => {
-        setLoadingMetrics(true);
-        const res = await fetch(`/api/servers/${id}/metrics`);
-        if (res.ok) setMetrics(await res.json());
-        setLoadingMetrics(false);
-    };
+    const fetchMetrics = useCallback(async (opts?: { silent?: boolean }) => {
+        if (!opts?.silent) setLoadingMetrics(true);
+        metricsAbort.current?.abort();
+        const ac = new AbortController();
+        metricsAbort.current = ac;
+        try {
+            const res = await fetch(`/api/servers/${id}/metrics`, { signal: ac.signal, cache: "no-store" });
+            if (res.ok) setMetrics(await res.json());
+        } catch (e: any) {
+            if (e?.name !== "AbortError") console.error(e);
+        } finally {
+            if (!ac.signal.aborted) setLoadingMetrics(false);
+        }
+    }, [id]);
+
+    const fetchHistory = useCallback(async () => {
+        const histReq = await fetch(`/api/servers/${id}/metrics/history`, { cache: "no-store" });
+        if (histReq.ok) setHistory(await histReq.json());
+    }, [id]);
 
     useEffect(() => {
         Promise.all([fetchServer(), fetchLogs(), fetchMetrics()]).then(() => setLoading(false));
     }, [id]);
+
+    // Live metrics every 5s while the detail page is open
+    useEffect(() => {
+        const metricsTimer = setInterval(() => fetchMetrics({ silent: true }), 5_000);
+        const historyTimer = setInterval(() => fetchHistory(), 60_000);
+        return () => {
+            clearInterval(metricsTimer);
+            clearInterval(historyTimer);
+            metricsAbort.current?.abort();
+        };
+    }, [fetchMetrics, fetchHistory]);
 
     const runTask = async (taskName: string) => {
         setTaskRunning(taskName);
@@ -207,40 +235,65 @@ export default function ServerDetailsPage({ params }: { params: Promise<{ id: st
 
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                 <div className="lg:col-span-2 space-y-6">
-                    <div className="glassmorphism rounded-2xl p-6 border border-white/5 shadow-2xl relative overflow-hidden">
-                        <div className="absolute top-0 right-0 w-64 h-64 bg-indigo-500/10 blur-[80px] pointer-events-none rounded-full" />
-                        <h2 className="text-lg font-semibold text-white mb-6 flex items-center gap-2">
-                            <Activity className="w-5 h-5 text-indigo-400" /> Monitorización en Tiempo Real
-                        </h2>
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 relative z-10">
-                            <div className="p-5 bg-slate-950/50 rounded-2xl border border-white/5 backdrop-blur-sm shadow-inner shadow-white/5">
-                                <Cpu className="w-6 h-6 text-blue-400 mb-3" />
-                                <div className="text-3xl font-bold text-white tracking-tighter mb-1">{loadingMetrics ? "..." : metrics?.cpu || "N/A"}</div>
-                                <div className="text-[11px] text-slate-500 uppercase tracking-widest font-semibold flex justify-between">
-                                    <span>Uso CPU</span>
-                                </div>
-                            </div>
-                            <div className="p-5 bg-slate-950/50 rounded-2xl border border-white/5 backdrop-blur-sm shadow-inner shadow-white/5">
-                                <HardDrive className="w-6 h-6 text-emerald-400 mb-3" />
-                                <div className="text-3xl font-bold text-white tracking-tighter mb-1">{loadingMetrics ? "..." : metrics?.ram || "N/A"}</div>
-                                <div className="text-[11px] text-slate-500 uppercase tracking-widest font-semibold flex justify-between">
-                                    <span>Uso RAM</span>
-                                </div>
-                            </div>
-                            <div className="p-5 bg-slate-950/50 rounded-2xl border border-white/5 backdrop-blur-sm shadow-inner shadow-white/5">
-                                <Network className="w-6 h-6 text-purple-400 mb-3" />
-                                <div className="text-3xl font-bold text-white tracking-tighter mb-1">{loadingMetrics ? "..." : metrics?.disk || "N/A"}</div>
-                                <div className="text-[11px] text-slate-500 uppercase tracking-widest font-semibold flex justify-between">
-                                    <span>Disco (/)</span>
-                                </div>
+                    <div className="glass-card rounded-2xl p-6 border border-white/10 shadow-2xl relative overflow-hidden">
+                        <div className="absolute top-0 right-0 w-64 h-64 bg-sky-500/10 blur-[80px] pointer-events-none rounded-full" />
+                        <div className="relative z-10 flex items-start justify-between gap-3 mb-6">
+                            <h2 className="text-lg font-semibold text-white flex items-center gap-2">
+                                <Activity className="w-5 h-5 text-sky-400" /> Monitorización en Tiempo Real
+                            </h2>
+                            <span className="text-[10px] font-mono text-slate-500">
+                                {loadingMetrics && !metrics ? "midiendo…" : formatRelative(metrics?.sampledAt)}
+                                <span className="text-slate-600"> · 5s</span>
+                            </span>
+                        </div>
+                        <div className="relative z-10 space-y-4 rounded-2xl border border-white/10 bg-slate-950/50 p-5">
+                            <MetricBar
+                                label="CPU"
+                                pct={metrics?.cpuPct}
+                                valueLabel={
+                                    loadingMetrics && !metrics
+                                        ? "…"
+                                        : metrics?.cpuPct != null
+                                          ? `${Math.round(metrics.cpuPct)}%${metrics.cores ? ` · ${metrics.cores} cores` : ""}`
+                                          : "N/A"
+                                }
+                            />
+                            <MetricBar
+                                label="Memoria"
+                                pct={metrics?.ramPct}
+                                valueLabel={
+                                    loadingMetrics && !metrics
+                                        ? "…"
+                                        : metrics?.ramUsedMb != null && metrics?.ramTotalMb != null
+                                          ? `${gbFromMb(metrics.ramUsedMb)} / ${gbFromMb(metrics.ramTotalMb)}`
+                                          : metrics?.ram || "N/A"
+                                }
+                            />
+                            <MetricBar
+                                label="Disco /"
+                                pct={metrics?.diskPct}
+                                valueLabel={
+                                    loadingMetrics && !metrics
+                                        ? "…"
+                                        : metrics?.diskUsedGb != null && metrics?.diskTotalGb != null
+                                          ? `${Number(metrics.diskUsedGb).toFixed(0)} / ${Number(metrics.diskTotalGb).toFixed(0)} GB`
+                                          : metrics?.disk || "N/A"
+                                }
+                            />
+                            <div className="pt-3 border-t border-white/10 grid grid-cols-3 gap-3 text-[11px] text-slate-500 font-mono">
+                                <span>uptime {formatUptime(metrics?.uptimeSeconds)}</span>
+                                <span className="text-center">
+                                    load{" "}
+                                    {metrics?.load1 != null
+                                        ? `${Number(metrics.load1).toFixed(2)} ${Number(metrics.load5 ?? 0).toFixed(2)} ${Number(metrics.load15 ?? 0).toFixed(2)}`
+                                        : "—"}
+                                </span>
+                                <span className="text-right">{formatRelative(metrics?.sampledAt)}</span>
                             </div>
                         </div>
-                        <p className="text-[10px] text-emerald-500 mt-6 text-center tracking-wider max-w-sm mx-auto shadow-emerald-500/20 font-bold">
-                            ✓ Sensor de métricas en tiempo real activo vía SSH.
-                        </p>
                     </div>
 
-                    <div className="glassmorphism rounded-2xl border border-white/5 overflow-hidden shadow-2xl">
+                    <div className="glass-card rounded-2xl border border-white/10 overflow-hidden shadow-2xl">
                         <div className="p-6 border-b border-white/5 bg-black/20 flex items-center justify-between">
                             <h2 className="text-lg font-semibold text-white flex items-center gap-2">
                                 <Box className="w-5 h-5 text-sky-400" /> Docker Deck (Contenedores)
@@ -309,7 +362,7 @@ export default function ServerDetailsPage({ params }: { params: Promise<{ id: st
 
                     <NovaServerPanel serverId={id} isAdmin={isAdmin} />
 
-                    <div className="glassmorphism rounded-2xl border border-white/5 overflow-hidden shadow-2xl p-6">
+                    <div className="glass-card rounded-2xl border border-white/10 overflow-hidden shadow-2xl p-6">
                         <h2 className="text-lg font-semibold text-white flex items-center gap-2 mb-4">
                             <Terminal className="w-5 h-5 text-slate-400" /> Tareas Ejecutadas Recientemente
                         </h2>
@@ -338,41 +391,86 @@ export default function ServerDetailsPage({ params }: { params: Promise<{ id: st
                         onSaved={(s) => setServer({ ...server, ...s })}
                     />
 
-                    <div className="glassmorphism rounded-2xl p-6 border border-white/5 shadow-2xl relative overflow-hidden">
-                        <h2 className="text-lg font-semibold text-white mb-6 flex items-center gap-2">
-                            <History className="w-5 h-5 text-sky-400" /> Historial de Telemetría (24h)
-                        </h2>
-                        <div className="h-64 mt-4 w-full">
-                            {history.length > 0 ? (
-                                <ResponsiveContainer width="100%" height="100%">
-                                    <AreaChart data={history}>
-                                        <defs>
-                                            <linearGradient id="colorCpu" x1="0" y1="0" x2="0" y2="1">
-                                                <stop offset="5%" stopColor="#6366f1" stopOpacity={0.3}/>
-                                                <stop offset="95%" stopColor="#6366f1" stopOpacity={0}/>
-                                            </linearGradient>
-                                        </defs>
-                                        <CartesianGrid strokeDasharray="3 3" stroke="#ffffff05" vertical={false} />
-                                        <XAxis dataKey="time" stroke="#475569" fontSize={10} tickLine={false} axisLine={false} />
-                                        <YAxis stroke="#475569" fontSize={10} tickLine={false} axisLine={false} domain={[0, 100]} />
-                                        <Tooltip 
-                                            contentStyle={{ backgroundColor: '#0f172a', border: '1px solid #1e293b', borderRadius: '12px', fontSize: '10px' }}
-                                            itemStyle={{ color: '#fff' }}
-                                        />
-                                        <Area type="monotone" dataKey="cpu" name="CPU %" stroke="#6366f1" fillOpacity={1} fill="url(#colorCpu)" strokeWidth={2} />
-                                        <Area type="monotone" dataKey="ram" name="RAM %" stroke="#10b981" fillOpacity={0} strokeWidth={2} />
-                                    </AreaChart>
-                                </ResponsiveContainer>
-                            ) : (
-                                <div className="h-full flex flex-col items-center justify-center text-slate-500 text-sm">
-                                    <Activity className="w-8 h-8 mb-2 opacity-20" />
-                                    No hay datos históricos suficientes.
-                                </div>
-                            )}
+                    <div className="glass-card rounded-2xl p-6 border border-white/10 shadow-2xl relative overflow-hidden">
+                        <div className="flex items-center justify-between gap-3 mb-4 relative">
+                            <h2 className="text-lg font-semibold text-white flex items-center gap-2">
+                                <History className="w-5 h-5 text-sky-400" /> Historial de Telemetría (24h)
+                            </h2>
+                            <div className="relative">
+                                <button
+                                    type="button"
+                                    onClick={() => setTelemetryMenuOpen((v) => !v)}
+                                    className="p-2 rounded-lg border border-white/10 bg-white/[0.03] text-slate-400 hover:text-white hover:bg-white/[0.06] transition-colors"
+                                    aria-label="Opciones de telemetría"
+                                >
+                                    <MoreHorizontal className="w-4 h-4" />
+                                </button>
+                                {telemetryMenuOpen && (
+                                    <>
+                                        <button type="button" className="fixed inset-0 z-10" aria-label="Cerrar menú" onClick={() => setTelemetryMenuOpen(false)} />
+                                        <div className="absolute right-0 top-full mt-2 z-20 w-56 rounded-xl border border-white/10 bg-[#0b0b12] shadow-2xl p-1.5">
+                                            <button
+                                                type="button"
+                                                className="w-full flex items-center gap-2 px-3 py-2.5 rounded-lg text-left text-sm text-slate-200 hover:bg-white/[0.06]"
+                                                onClick={() => {
+                                                    setTelemetryMenuOpen(false);
+                                                    setTelemetryOpen(true);
+                                                }}
+                                            >
+                                                <Maximize2 className="w-4 h-4 text-sky-400" />
+                                                Abrir gráficas ampliadas
+                                            </button>
+                                            <button
+                                                type="button"
+                                                className="w-full flex items-center gap-2 px-3 py-2.5 rounded-lg text-left text-sm text-slate-200 hover:bg-white/[0.06]"
+                                                onClick={() => {
+                                                    setTelemetryMenuOpen(false);
+                                                    fetchHistory();
+                                                }}
+                                            >
+                                                <RotateCw className="w-4 h-4 text-slate-400" />
+                                                Refrescar historial
+                                            </button>
+                                            <a
+                                                href={`/api/servers/${id}/metrics/history?format=csv`}
+                                                className="w-full flex items-center gap-2 px-3 py-2.5 rounded-lg text-left text-sm text-slate-200 hover:bg-white/[0.06]"
+                                                onClick={() => setTelemetryMenuOpen(false)}
+                                            >
+                                                <History className="w-4 h-4 text-emerald-400" />
+                                                Exportar CSV (24h)
+                                            </a>
+                                            <a
+                                                href={`/api/servers/${id}/tasks?format=csv`}
+                                                className="w-full flex items-center gap-2 px-3 py-2.5 rounded-lg text-left text-sm text-slate-200 hover:bg-white/[0.06]"
+                                                onClick={() => setTelemetryMenuOpen(false)}
+                                            >
+                                                <Terminal className="w-4 h-4 text-emerald-400" />
+                                                Exportar tareas CSV
+                                            </a>
+                                        </div>
+                                    </>
+                                )}
+                            </div>
                         </div>
+                        <TelemetryAreaChart data={history} height={340} showDisk={false} compact />
+                        <button
+                            type="button"
+                            onClick={() => setTelemetryOpen(true)}
+                            className="mt-4 w-full py-2.5 rounded-xl border border-sky-500/25 bg-sky-500/10 text-sky-300 text-xs font-semibold tracking-wide hover:bg-sky-500/20 transition-colors flex items-center justify-center gap-2"
+                        >
+                            <Maximize2 className="w-3.5 h-3.5" />
+                            Ver CPU, memoria y disco en pantalla completa
+                        </button>
                     </div>
 
-                    <div className="glassmorphism rounded-2xl p-6 border border-white/5 shadow-2xl">
+                    <TelemetryExpandModal
+                        open={telemetryOpen}
+                        onClose={() => setTelemetryOpen(false)}
+                        title={server.name}
+                        data={history}
+                    />
+
+                    <div className="glass-card rounded-2xl p-6 border border-white/10 shadow-2xl">
                         <div className="flex items-center justify-between mb-6">
                             <h2 className="text-lg font-semibold text-white flex items-center gap-2">
                                 <Zap className="w-5 h-5 text-amber-400" /> Disparadores Sensoriales (Auto-Action)
@@ -431,7 +529,7 @@ export default function ServerDetailsPage({ params }: { params: Promise<{ id: st
                         </div>
                     </div>
 
-                    <div className="glassmorphism rounded-2xl p-6 border border-white/5 shadow-2xl">
+                    <div className="glass-card rounded-2xl p-6 border border-white/10 shadow-2xl">
                         <h2 className="text-lg font-semibold text-white mb-5 flex items-center gap-2">
                             <Play className="w-4 h-4 text-indigo-400 fill-indigo-400" /> Acciones Rápidas
                         </h2>

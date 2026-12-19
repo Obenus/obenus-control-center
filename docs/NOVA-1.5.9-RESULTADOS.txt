@@ -1,0 +1,17 @@
+Nova 1.5.9 local. Python Python 3.12.3. Sin despliegue.
+Las suites 24/20/11/9 de este fichero son reconstrucciones. El script original de límites se añadió después y su salida está al final.
+f9916b09397f1ebf4da89ca910b34ed09bf479cff077180e67f4c7d360a0fe32  obenus-nova-1.5.9.py
+=== regression ===
+BUDGET 0.031217336654663086
+REDIRECT {'url': 'http://127.0.0.1:36931/', 'ok': True, 'status': 301, 'final_status': 200, 'redirects': [{'status': 301, 'to': 'http://127.0.0.1:36931/ok'}], 'error': None, 'error_class': None, 'dns_ms': 0, 'connect_ms': None, 'tls_ms': None, 'ttfb_ms': 1, 'total_ms': 42, 'bytes': 2, 'protected': False, 'app_error': False, 'origin': 'servidor', 'tls_error': None, 'sample_ts': 1797684990.717355, 'ttfb_includes_handshake': True}
+=== additional ===
+DISCOVERY BUDGET 0.25052363506983966
+RECOVERY DELIVERY 1 open alerts [] history 1 notifications 2
+=== integration ===
+1 monitorizados / 0 incidencias / 0 omitidos
+1 monitorizados / 0 incidencias / 0 omitidos
+=== new ===
+=== limits ===
+
+=== limits original 1.5.8 script against 1.5.9 ===
+EXIT:0

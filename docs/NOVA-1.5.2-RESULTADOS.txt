@@ -1,0 +1,115 @@
+NOVA 1.5.2 resultados reales 2026-12-19T08:35:58Z
+Artefacto: obenus-nova-1.5.2.py
+da82548e8a58424540431cc88b3346cd6443ff62790cc95cd5dded6eb167a0b4  obenus-nova-1.5.2.py
+da82548e8a58424540431cc88b3346cd6443ff62790cc95cd5dded6eb167a0b4  agents/obenus-nova.py
+da82548e8a58424540431cc88b3346cd6443ff62790cc95cd5dded6eb167a0b4  obenus-nova.py
+322384 obenus-nova-1.5.2.py
+
+=== REGRESION 24 ===
+test_access_log_injection (__main__.Audit.test_access_log_injection) ... ok
+test_baseline_append (__main__.Audit.test_baseline_append) ... ok
+test_budget (__main__.Audit.test_budget) ... ok
+test_discovery_coverage (__main__.Audit.test_discovery_coverage) ... ok
+test_discovery_failure_not_empty_success (__main__.Audit.test_discovery_failure_not_empty_success) ... ok
+test_discovery_fallback_suspension_unknown (__main__.Audit.test_discovery_fallback_suspension_unknown) ... ok
+test_existing_functions_preserved (__main__.Audit.test_existing_functions_preserved) ... ok
+test_far_events_not_correlated (__main__.Audit.test_far_events_not_correlated) ... ok
+test_key_collision (__main__.Audit.test_key_collision) ... ok
+test_log_loss_400_cap (__main__.Audit.test_log_loss_400_cap) ... ok
+test_modsec_pair (__main__.Audit.test_modsec_pair) ... ok
+test_multiple_urls_one_cycle (__main__.Audit.test_multiple_urls_one_cycle) ... ok
+test_persistent_http_not_cleared_between_probes (__main__.Audit.test_persistent_http_not_cleared_between_probes) ... ok
+test_real_mobile_warning_not_high (__main__.Audit.test_real_mobile_warning_not_high) ... ok
+test_recover_no_fresh_probe (__main__.Audit.test_recover_no_fresh_probe) ... ok
+test_redirect_observability (__main__.Audit.test_redirect_observability) ... /usr/lib/python3.12/unittest/case.py:589: ResourceWarning: unclosed <socket.socket fd=3, family=2, type=1, proto=0, laddr=('127.0.0.1', 45597)>
+  if method() is not None:
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+ok
+test_rotation_new_file (__main__.Audit.test_rotation_new_file) ... ok
+test_s3_preserves_web (__main__.Audit.test_s3_preserves_web) ... ok
+test_secrets (__main__.Audit.test_secrets) ... ok
+test_split_line (__main__.Audit.test_split_line) ... ok
+test_symlink_read (__main__.Audit.test_symlink_read) ... ok
+test_syntax (__main__.Audit.test_syntax) ... ok
+test_tls_word_in_url (__main__.Audit.test_tls_word_in_url) ... ok
+test_warning_threshold (__main__.Audit.test_warning_threshold) ... ok
+
+----------------------------------------------------------------------
+Ran 24 tests in 0.774s
+
+OK
+BUDGET 0.031117916107177734
+REDIRECT {'url': 'http://127.0.0.1:45597/', 'ok': True, 'status': 301, 'final_status': 200, 'redirects': [{'status': 301, 'to': 'http://127.0.0.1:45597/ok'}], 'error': None, 'error_class': None, 'dns_ms': 0, 'connect_ms': None, 'tls_ms': None, 'ttfb_ms': 1, 'total_ms': 62, 'bytes': 2, 'protected': False, 'app_error': False, 'origin': 'servidor', 'tls_error': None, 'sample_ts': 1797669358.748023, 'ttfb_includes_handshake': True}
+
+=== ADICIONALES 20 ===
+test_apache_timestamp (__main__.NewAudit.test_apache_timestamp) ... ok
+test_auth_ok_masks_other_failed_endpoint (__main__.NewAudit.test_auth_ok_masks_other_failed_endpoint) ... ok
+test_count_not_inflated_without_sample (__main__.NewAudit.test_count_not_inflated_without_sample) ... ok
+test_disabled_no_new_alert (__main__.NewAudit.test_disabled_no_new_alert) ... ok
+test_discovery_budget (__main__.NewAudit.test_discovery_budget) ... ok
+test_dns_rebinding_pin (__main__.NewAudit.test_dns_rebinding_pin) ... ok
+test_duplicate_definitions (__main__.NewAudit.test_duplicate_definitions) ... ok
+test_endpoint_partial_round_recovery (__main__.NewAudit.test_endpoint_partial_round_recovery) ... ok
+test_global_recovery_unrelated_sample (__main__.NewAudit.test_global_recovery_unrelated_sample) ... ok
+test_http_fallback_masks_tls (__main__.NewAudit.test_http_fallback_masks_tls) ... ok
+test_json_secret (__main__.NewAudit.test_json_secret) ... ok
+test_log_threshold_across_runs (__main__.NewAudit.test_log_threshold_across_runs) ... ok
+test_loopback_rejected_by_default (__main__.NewAudit.test_loopback_rejected_by_default) ... ok
+test_modsec_standalone (__main__.NewAudit.test_modsec_standalone) ... ok
+test_old_key_migration (__main__.NewAudit.test_old_key_migration) ... ok
+test_old_log_rotation_tail (__main__.NewAudit.test_old_log_rotation_tail) ... ok
+test_partial_raw_secret_not_persisted (__main__.NewAudit.test_partial_raw_secret_not_persisted) ... ok
+test_recovery_delivered_once (__main__.NewAudit.test_recovery_delivered_once) ... ok
+test_selftest (__main__.NewAudit.test_selftest) ... ok
+test_unrelated_reset_not_correlated (__main__.NewAudit.test_unrelated_reset_not_correlated) ... ok
+
+----------------------------------------------------------------------
+Ran 20 tests in 0.559s
+
+OK
+DISCOVERY BUDGET 0.25048999208956957
+RECOVERY DELIVERY 1 open alerts [] history 1 notifications 2
+
+=== EXTRA 1.5.2 ===
+test_admin_close_is_audited (__main__.ExtraAudit.test_admin_close_is_audited) ... ok
+test_copytruncate_reads_new_content (__main__.ExtraAudit.test_copytruncate_reads_new_content) ... ok
+test_cursor_has_no_raw_partial_after_persist_shape (__main__.ExtraAudit.test_cursor_has_no_raw_partial_after_persist_shape) ... ok
+test_excluded_domain_does_not_open_from_stale_cache (__main__.ExtraAudit.test_excluded_domain_does_not_open_from_stale_cache) ... ok
+test_hundred_domains_respect_budget (__main__.ExtraAudit.test_hundred_domains_respect_budget) ... ok
+test_loopback_allowed_explicitly (__main__.ExtraAudit.test_loopback_allowed_explicitly) ... ok
+test_nan_and_bad_regex_are_rejected (__main__.ExtraAudit.test_nan_and_bad_regex_are_rejected) ... ok
+test_partial_baseline_does_not_skip_seen_file (__main__.ExtraAudit.test_partial_baseline_does_not_skip_seen_file) ... ok
+test_probe_latency_percentiles (__main__.ExtraAudit.test_probe_latency_percentiles) ... ok
+test_recovery_retries_after_send_failure (__main__.ExtraAudit.test_recovery_retries_after_send_failure) ... ok
+
+----------------------------------------------------------------------
+Ran 10 tests in 0.286s
+
+OK
+LOAD120 0.18443278095219284 endpoints 12
+P50 0.0037 P95 0.0039 P99 0.0039
+
+=== REPO unittest ===
+/usr/lib/python3.12/unittest/case.py:589: ResourceWarning: unclosed <socket.socket fd=3, family=2, type=1, proto=0, laddr=('127.0.0.1', 38909)>
+  if method() is not None:
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+........./usr/lib/python3.12/unittest/case.py:589: ResourceWarning: unclosed <socket.socket fd=3, family=2, type=1, proto=0, laddr=('127.0.0.1', 35653)>
+  if method() is not None:
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+.................................
+----------------------------------------------------------------------
+Ran 42 tests in 4.554s
+
+OK
+PrivateTmp: 3 servicios revisados | 2 con tmp roto (confirmado)
+OMITIDO sshd.service (denylist) — /tmp:nlink0
+Plan (APPLY):
+ - polkit.service (pid 100): /tmp:nlink0
+Reiniciando polkit.service …
+  OK tmp recreado (pid 200)
+Resultado: 1 OK | 0 fallos
+Las alertas Telegram se cerrarán solas en los próximos ciclos --run si el fallo no vuelve.
+PrivateTmp: 2 servicios revisados | 1 con tmp roto (confirmado)
+Plan (DRY-RUN):
+ - polkit.service (pid 100): /tmp:nlink0
+Sin cambios. Para reiniciar uno a uno: nova --repair-private-tmp --apply
