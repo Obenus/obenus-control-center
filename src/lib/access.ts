@@ -103,6 +103,7 @@ export async function requireSessionOrApiKey(
                 "export:read",
                 "notifications:read",
                 "inventory:read",
+                "security:read",
             ],
         },
     };

@@ -12,6 +12,7 @@ export const READ_SCOPES = [
     "export:read",
     "notifications:read",
     "inventory:read",
+    "security:read",
 ] as const;
 
 export type ReadScope = (typeof READ_SCOPES)[number];

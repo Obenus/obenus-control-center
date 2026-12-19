@@ -10,6 +10,7 @@ const READ_SCOPES = [
     "export:read",
     "notifications:read",
     "inventory:read",
+    "security:read",
 ] as const;
 
 type KeyRow = {
@@ -78,7 +79,8 @@ export default function ApiKeysPage() {
                 </h1>
                 <p className="text-slate-400">
                     Tokens de <strong className="text-slate-300 font-semibold">solo lectura</strong> (Bearer{" "}
-                    <code className="text-sky-300">occ_…</code>) para automatizar métricas, auditoría y exports.
+                    <code className="text-sky-300">occ_…</code>) para automatizar métricas, auditoría, exports e informes de seguridad.
+                    El informe diario solo existe si ese día hubo fallos.
                 </p>
             </div>
 

@@ -5,6 +5,8 @@ import { executeSSHCommand, REMOTE_TASK_TIMEOUT_MS, SshHostKeyError } from "../c
 import { fetchServerMetrics } from "../core/metrics/collector";
 import { runNovaOperation, persistProbe, probeServerNova } from "../core/nova/novaService";
 import { redactSecrets } from "../lib/novaConfig";
+import { generateSecurityDailyReport } from "../core/security/dailyReport";
+import { previousReportDay } from "../core/security/dailyReportFormat";
 
 const prisma = new PrismaClient();
 const redisUrl = process.env.REDIS_URL || "redis://localhost:6379";
@@ -445,6 +447,17 @@ const worker = new Worker(
             return;
         }
 
+        if (job.name === "security-daily-report") {
+            const day = typeof job.data?.day === "string" ? job.data.day : previousReportDay();
+            const result = await generateSecurityDailyReport(day);
+            console.log(
+                result.stored
+                    ? `Security report ${result.day}: ${result.findingCount} finding(s)`
+                    : `Security report ${result.day}: no failures, nothing stored`
+            );
+            return result;
+        }
+
         if (NOVA_JOBS.has(job.name)) {
             console.log(`Working on NOVA job ${job.name}`);
             return handleNovaJob(job);
@@ -736,6 +749,15 @@ const setupRecurringJobs = async () => {
             jobId: "nova_auto_update_cron",
         }
     );
+    // Informe de seguridad del día anterior: solo se guarda si hubo fallos. 08:30 Europe/Madrid.
+    await q.add(
+        "security-daily-report",
+        {},
+        {
+            repeat: { pattern: "30 8 * * *", tz: "Europe/Madrid" },
+            jobId: "security_daily_report_cron",
+        }
+    );
     // Docker-run apps (n8n) auto-update when enabled per server — 04:45 daily
     await q.add(
         "nova-docker-auto-updates",
@@ -746,7 +768,7 @@ const setupRecurringJobs = async () => {
         }
     );
     console.log(
-        "Recurring metrics (5m), NOVA refresh (6h), agent auto-update (04:20) and docker-run auto-update (04:45) registered"
+        "Recurring metrics (5m), NOVA refresh (6h), agent auto-update (04:20), security report (08:30 Madrid) and docker-run auto-update (04:45) registered"
     );
 
     try {

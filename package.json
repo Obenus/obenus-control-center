@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "tsx --test src/core/nova/novaService.test.ts",
+    "test": "tsx --test src/core/nova/novaService.test.ts src/core/security/dailyReportFormat.test.ts",
     "test:nova": "tsx --test src/core/nova/novaService.test.ts"
   },
   "dependencies": {

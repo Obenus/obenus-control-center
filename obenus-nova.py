@@ -36,6 +36,9 @@ file_backups: require_sha256 = presence of .sha256 manifest; verify_sha256 = has
 1.5.10: los alias WAF se aplican bajo el bloqueo de persistencia sin resucitar
   ACK o mute retirados, y un fallo de cualquier dominio afectado cancela la
   recuperación pendiente de multi_domain y global_stack. Por defecto desactivado.
+1.5.11: una línea de cron o un nombre de script con «tls» ya no abre una
+  incidencia de certificado. La incidencia TLS de _global se cierra cuando el
+  registro deja de mostrar un fallo real. Por defecto desactivado.
 """
 import argparse
 import base64
@@ -65,7 +68,7 @@ import urllib.request
 import urllib.error
 from pathlib import Path
 
-VERSION = '1.5.10'
+VERSION = '1.5.11'
 TARGET = Path('/usr/local/sbin/obenus-nova.py')
 CONFIG = Path('/etc/obenus-monitor/nova.json')
 LEGACY_CONFIG = Path('/etc/obenus-monitor/telegram.json')
@@ -2913,7 +2916,7 @@ def web_health_builtin_rules():
           ['Zona DNS', 'Registro A/AAAA ausente', 'Resolutor local'],
           ['Comprobar dig/host del dominio'],
           ['clear', 'getent hosts DOMINIO'], 'alta'),
-        R('http_tls', 'disponibilidad', 'high', [r'HTTP local .* certif', r'\btls\b', r'ssl handshake', r'certificate verify failed'],
+        R('http_tls', 'disponibilidad', 'high', [r'HTTP local .* certif', r'ssl handshake', r'certificate verify failed', r'certificate has expired', r'certificate is not yet valid'],
           'Falló la negociación TLS o el certificado',
           'La conexión HTTPS no se pudo establecer con un certificado válido.',
           'Los navegadores pueden mostrar un aviso de seguridad o no cargar la web.',
@@ -3548,6 +3551,9 @@ def web_health_classify_event(line, rules, source=''):
             return [r for r in rules if r.get('id') == wanted]
     low = text.lower()
     if 'postfix/' in low or 'dovecot' in low or 'starttls' in low:
+        return [r for r in web_health_classify_line(text, rules) if r.get('id') != 'http_tls']
+    # Una orden de cron o un script cuyo nombre contiene tls no es un fallo de certificado.
+    if re.search(r'\bCRON\[\d+\]:', text) or re.search(r'[\w.-]*tls[\w.-]*\.(?:php|py|sh)\b', low):
         return [r for r in web_health_classify_line(text, rules) if r.get('id') != 'http_tls']
     hits = web_health_classify_line(text, rules)
     if re.search(r'PHP Warning', text, re.I):
@@ -5302,6 +5308,15 @@ def run_web_health(cfg, state, problem, details, now=None, dry_run=False, force=
                     continue
                 item['rule_ids'] = [h['id'] for h in hits]
                 item['rules'] = dict((h['id'], _wh_rule_public(h)) for h in hits)
+            elif 'http_tls' in (item.get('rule_ids') or []):
+                fresh_hits = web_health_classify_event(line, rules, item.get('source') or '')
+                if not any(h.get('id') == 'http_tls' for h in fresh_hits):
+                    item['rule_ids'] = [x for x in item.get('rule_ids') or [] if x != 'http_tls']
+                    kept_rules = dict(item.get('rules') or {})
+                    kept_rules.pop('http_tls', None)
+                    item['rules'] = kept_rules
+                    if not item['rule_ids']:
+                        continue
             parsed = item.get('source_ts')
             if parsed is None:
                 parsed = _wh_parse_log_ts(line, None)
@@ -5754,6 +5769,53 @@ def run_web_health(cfg, state, problem, details, now=None, dry_run=False, force=
             continue
         domain = rec.get('domain') or ''
         rule = str(rec.get('rule_id') or '')
+        # http_tls de _global nace del registro, no de una sonda HTTP de ese nombre.
+        if rule == 'http_tls' and domain not in fresh_http:
+            scan = wh.get('log_scan') or {}
+            cov = (scan.get('domains') or {}).get(domain) or (wh.get('log_coverage') or {}).get(domain) or {}
+            scan_ok = bool(
+                wh.get('log_scanned')
+                and scan.get('complete')
+                and scan.get('ts') == now
+                and cov
+                and cov.get('ok')
+                and not cov.get('missing')
+                and not cov.get('loss')
+                and not cov.get('saturated')
+                and not wh.get('log_backlog')
+            )
+            still = any(
+                (ev.get('domain') or '') == domain and 'http_tls' in (ev.get('rule_ids') or [])
+                for ev in (wh.get('event_buf') or [])
+            )
+            if still:
+                rec['ok_streak'] = 0
+                rec['status'] = 'activa'
+                if _wh_min_severity_ok(cfg, rec.get('severity') or 'medium'):
+                    problem(iid, '{} | {} | {}'.format(rec.get('title'), domain, 'ALTO'), 1)
+                store[iid] = rec
+                continue
+            if scan_ok:
+                rec['ok_streak'] = int(rec.get('ok_streak') or 0) + 1
+                if rec['ok_streak'] >= recover_n:
+                    rec['status'] = 'resuelta'
+                    rec['resolved_at'] = now
+                    rec['recovery_check'] = 'sin fallo TLS en el registro tras {} lecturas completas'.format(recover_n)
+                    history.append(rec)
+                    if iid not in verified:
+                        verified.append(iid)
+                    store.pop(iid, None)
+                    continue
+                rec['status'] = 'recuperacion_en_observacion'
+                if _wh_min_severity_ok(cfg, rec.get('severity') or 'medium'):
+                    problem(iid, '{} | {} | en observación'.format(rec.get('title'), domain), 1)
+                store[iid] = rec
+                continue
+            rec['status'] = 'sin_evidencia_nueva'
+            if _wh_min_severity_ok(cfg, rec.get('severity') or 'medium'):
+                problem(iid, '{} | {} | sin lectura completa'.format(rec.get('title'), domain), 1)
+            store[iid] = rec
+            continue
         if rule in ('http_local', 'multi_domain', 'global_stack') or rule.startswith('http'):
             sample = fresh_http.get(domain) if domain in fresh_http else None
             if rule in ('multi_domain', 'global_stack'):

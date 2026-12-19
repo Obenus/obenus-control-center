@@ -255,3 +255,13 @@ model ApiKey {
 
   @@index([userId])
 }
+
+/** Informe diario de seguridad. Solo existe si ese día hubo fallos. */
+model SecurityDailyReport {
+  id           String   @id @default(uuid())
+  day          String   @unique
+  findingCount Int
+  payload      String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
