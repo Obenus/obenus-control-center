@@ -3,7 +3,7 @@
 Artefacto: `obenus-nova.py`.
 SHA-256: `596e17a9a87ce7394aa9012ddef2d1795098cb7fc19b3084334155557cddfe51`.
 
-Aplicado solo en ProBetaX. El resto de la flota sigue en 1.4.1.
+Aplicado en los siete servidores. La flota pasó después a 1.5.14.
 
 ## Cambio
 

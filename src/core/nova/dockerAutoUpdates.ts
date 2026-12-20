@@ -8,6 +8,8 @@ import {
     getRemoteFleetVersion,
     getRemoteGlpiVersion,
     getRemoteKumaVersion,
+    getRemoteN8nVersion,
+    getRemoteNextcloudVersion,
     updateComposeGlpi,
     updateDockerRunFleet,
     updateDockerRunKuma,
@@ -16,6 +18,7 @@ import {
 } from "./dockerApps";
 import { DOCKER_APP_NAMES, type DockerAppName } from "./dockerAppCatalog";
 import { checkGithubEligible } from "./githubReleases";
+import { majorUpdateReview } from "./majorUpdateReview";
 import { notifyCard } from "../../lib/notifications";
 import { redactSecrets } from "../../lib/novaConfig";
 
@@ -53,12 +56,16 @@ async function notifyAutoUpdate(opts: {
     if (opts.delayDays != null) details.push({ label: "Retardo de la app", value: `${opts.delayDays} días` });
     if (opts.message) details.push({ label: "Resultado", value: opts.message.slice(0, 300) });
     if (opts.rolledBack) details.push({ label: "Rollback", value: "Activado" });
+    const review = status === "ok" ? majorUpdateReview(opts.app, opts.fromVer, opts.toVer) : null;
+    if (review) details.push({ label: "Revisar", value: review });
     await notifyCard({
         subject,
         serverName: opts.serverName,
         app: opts.app,
         status,
-        summary,
+        summary: review
+            ? `${summary} Hay cambios de versión mayor que conviene revisar.`
+            : summary,
         details,
         technical: opts.technical || (status === "error" ? opts.message : undefined),
         type: status === "ok" ? "SUCCESS" : status === "pending" ? "WARNING" : "ERROR",
@@ -522,6 +529,7 @@ export async function runDockerAutoUpdatesCron(): Promise<{
                         continue;
                     }
                     const result = await updateNextcloudHostScript(server, { apply: true });
+                    const nextcloudAfter = result.ok ? await getRemoteNextcloudVersion(server) : { version: undefined };
                     await notifyAutoUpdate({
                         serverId,
                         serverName: server.name,
@@ -529,6 +537,7 @@ export async function runDockerAutoUpdatesCron(): Promise<{
                         ok: result.ok,
                         delayDays,
                         fromVer: check.current,
+                        toVer: nextcloudAfter.version,
                         message: result.message,
                         technical: result.ok
                             ? undefined
@@ -981,16 +990,22 @@ export async function runDockerAutoUpdatesCron(): Promise<{
                         });
                         continue;
                     }
+                    const n8nBefore = await getRemoteN8nVersion(server, appCfg.container);
                     const result = await updateDockerRunN8n(server, {
                         apply: true,
                         container: appCfg.container,
                     });
+                    const n8nAfter = result.ok
+                        ? await getRemoteN8nVersion(server, appCfg.container)
+                        : { version: undefined };
                     await notifyAutoUpdate({
                         serverId,
                         serverName: server.name,
                         app: "n8n",
                         ok: result.ok,
                         delayDays,
+                        fromVer: n8nBefore.version,
+                        toVer: n8nAfter.version,
                         message: result.message,
                         technical: result.ok
                             ? undefined

@@ -232,20 +232,27 @@ async function handleNovaJob(job: { name: string; data: any }) {
             getRemoteFleetVersion,
             getRemoteKumaVersion,
             getRemoteGlpiVersion,
+            getRemoteN8nVersion,
+            getRemoteNextcloudVersion,
         } = await import("../core/nova/dockerApps");
         const { checkGithubEligible } = await import("../core/nova/githubReleases");
+        const { majorUpdateReview } = await import("../core/nova/majorUpdateReview");
         const apply = Boolean(job.data.apply);
         const enableAuto = Boolean(job.data.enableAuto);
         const app = String(job.data.app || "n8n");
         const profile = String(job.data.profile || "docker-run");
         const container = job.data.container ? String(job.data.container) : undefined;
         const delayDays = Number(job.data.delayDays) || 3;
+        let fromVer = "";
+        let toVer = "";
 
         let result;
         if (job.name === "nova-setup-compose-updates") {
             result = await runComposeUpdatesSetup(server, { apply, enableAuto, delayDays });
         } else if (app === "n8n" && profile === "docker-run") {
+            fromVer = (await getRemoteN8nVersion(server, container)).version || "";
             result = await updateDockerRunN8n(server, { apply, container });
+            if (apply && result.ok) toVer = (await getRemoteN8nVersion(server, container)).version || "";
         } else if (app === "fleet" && (profile === "docker-run" || profile === "compose")) {
             // Portainer/compose fleet: updater OCC (compose file o recreate); no setup-updates
             let targetVersion = job.data.targetVersion ? String(job.data.targetVersion) : "";
@@ -255,6 +262,8 @@ async function handleNovaJob(job: { name: string; data: any }) {
                 targetVersion = elig.latestVersion || elig.eligibleVersion || "";
             }
             if (!targetVersion) throw new Error("No se pudo determinar versión objetivo de Fleet");
+            fromVer = (await getRemoteFleetVersion(server, container)).version || "";
+            toVer = targetVersion;
             result = await updateDockerRunFleet(server, { apply, container, targetVersion });
         } else if (app === "kuma") {
             let targetVersion = job.data.targetVersion ? String(job.data.targetVersion) : "";
@@ -264,6 +273,8 @@ async function handleNovaJob(job: { name: string; data: any }) {
                 targetVersion = elig.latestVersion || elig.eligibleVersion || "";
             }
             if (!targetVersion) throw new Error("No se pudo determinar versión objetivo de Kuma");
+            fromVer = (await getRemoteKumaVersion(server, container)).version || "";
+            toVer = targetVersion;
             result = await updateDockerRunKuma(server, { apply, container, targetVersion });
         } else if (app === "glpi") {
             let targetVersion = job.data.targetVersion ? String(job.data.targetVersion) : "";
@@ -273,9 +284,13 @@ async function handleNovaJob(job: { name: string; data: any }) {
                 targetVersion = elig.latestVersion || elig.eligibleVersion || "";
             }
             if (!targetVersion) throw new Error("No se pudo determinar versión objetivo de GLPI");
+            fromVer = (await getRemoteGlpiVersion(server)).version || "";
+            toVer = targetVersion;
             result = await updateComposeGlpi(server, { apply, targetVersion });
         } else if (app === "nextcloud") {
+            fromVer = (await getRemoteNextcloudVersion(server)).version || "";
             result = await updateNextcloudHostScript(server, { apply });
+            if (apply && result.ok) toVer = (await getRemoteNextcloudVersion(server)).version || "";
         } else if (profile === "compose" && (app === "n8n" || app === "rustdesk")) {
             let targetVersion = job.data.targetVersion ? String(job.data.targetVersion) : "";
             if (!targetVersion) {
@@ -283,6 +298,24 @@ async function handleNovaJob(job: { name: string; data: any }) {
                 targetVersion = elig.latestVersion || elig.eligibleVersion || "";
             }
             if (!targetVersion) throw new Error(`No se pudo determinar versión objetivo de ${app}`);
+            toVer = targetVersion;
+            if (app === "n8n") {
+                const current = await executeSSHCommand(
+                    server,
+                    "grep -E 'image:.*n8nio/n8n:' /opt/n8n/compose.yaml | head -1",
+                    { timeoutMs: 15000 }
+                );
+                const match = String(current.stdout || "").match(/n8nio\/n8n:([0-9]+\.[0-9]+\.[0-9]+)/);
+                fromVer = match?.[1] || "";
+            } else if (app === "rustdesk") {
+                const current = await executeSSHCommand(
+                    server,
+                    "grep -E 'image:.*rustdesk/rustdesk-server:' /opt/rustdesk/compose.yaml | head -1",
+                    { timeoutMs: 15000 }
+                );
+                const match = String(current.stdout || "").match(/rustdesk-server:([0-9]+\.[0-9]+\.[0-9]+)/);
+                fromVer = match?.[1] || "";
+            }
             if (!apply) {
                 result = {
                     ok: true,
@@ -299,6 +332,7 @@ async function handleNovaJob(job: { name: string; data: any }) {
         }
 
         const { notifyCard } = await import("../lib/notifications");
+        const review = apply && result.ok ? majorUpdateReview(app, fromVer, toVer) : null;
         await notifyCard({
             subject: result.ok
                 ? `${app}: actualización correcta · ${server.name}`
@@ -307,11 +341,15 @@ async function handleNovaJob(job: { name: string; data: any }) {
             app,
             status: result.ok ? "ok" : "error",
             summary: result.ok
-                ? `La actualización de ${app} se completó correctamente.`
+                ? review
+                    ? `La actualización de ${app} se completó correctamente. Hay cambios de versión mayor que conviene revisar.`
+                    : `La actualización de ${app} se completó correctamente.`
                 : `No se pudo completar la actualización de ${app}. Revisa el detalle técnico.`,
             details: [
                 { label: "Acción", value: String(result.action || "apply") },
+                ...(fromVer || toVer ? [{ label: "Versión", value: `${fromVer || "?"} → ${toVer || fromVer || "?"}` }] : []),
                 { label: "Resultado", value: String(result.message || "").slice(0, 300) },
+                ...(review ? [{ label: "Revisar", value: review }] : []),
                 ...(result.rolledBack ? [{ label: "Rollback", value: "Activado" }] : []),
             ],
             technical: result.ok

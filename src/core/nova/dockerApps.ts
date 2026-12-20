@@ -546,6 +546,60 @@ else:
     };
 }
 
+/** Read the n8n version reported by the running container. */
+export async function getRemoteN8nVersion(
+    server: Server,
+    container?: string
+): Promise<{ version?: string; message: string }> {
+    const preferred = String(container || "").replace(/[^a-zA-Z0-9_.-]/g, "");
+    const cmd = `
+python3 - <<'PY'
+import json, re, subprocess
+preferred = ${JSON.stringify(preferred)}
+ps = subprocess.check_output(["docker", "ps", "--format", "{{.Names}}|{{.Image}}"], universal_newlines=True, timeout=20)
+name = ""
+for line in ps.splitlines():
+    if "|" not in line:
+        continue
+    cname, image = line.split("|", 1)
+    if preferred and cname == preferred:
+        name = cname
+        break
+    if not preferred and ("n8nio/n8n" in image or "n8n" in cname):
+        name = cname
+        break
+ver = ""
+if name:
+    try:
+        out = subprocess.check_output(["docker", "exec", name, "n8n", "--version"], universal_newlines=True, timeout=30, stderr=subprocess.DEVNULL)
+        m = re.search(r"(\\d+\\.\\d+\\.\\d+)", out or "")
+        ver = m.group(1) if m else ""
+    except Exception:
+        ver = ""
+print(json.dumps({"version": ver, "message": "ok" if ver else "sin versión"}))
+PY
+`;
+    const { stdout } = await executeSSHCommand(server, cmd, { timeoutMs: 40_000 });
+    try {
+        const line = [...(stdout || "").split("\n")].reverse().find((l) => l.trim().startsWith("{"));
+        const data = JSON.parse(line || "{}");
+        return { version: data.version || undefined, message: String(data.message || "") };
+    } catch {
+        return { message: "parse failed" };
+    }
+}
+
+/** Read the installed Nextcloud version. */
+export async function getRemoteNextcloudVersion(
+    server: Server
+): Promise<{ version?: string; message: string }> {
+    const cmd = `docker exec -u www-data nextcloud php -r 'require "/var/www/html/version.php"; echo implode(".", $OC_Version);'`;
+    const { stdout, code } = await executeSSHCommand(server, cmd, { timeoutMs: 30_000 });
+    const version = String(stdout || "").trim();
+    if (code === 0 && /^\d+\.\d+\.\d+/.test(version)) return { version, message: "ok" };
+    return { message: "sin versión" };
+}
+
 /** Read running Fleet version (OCI label or `fleet version`). */
 export async function getRemoteFleetVersion(
     server: Server,

@@ -91,7 +91,7 @@ async function checkNextcloudGithub(
     const current = toTriple(currentRaw);
     const delay = Math.max(1, Math.min(30, Math.floor(delayDays || 3)));
     try {
-        const res = await fetch("https://api.github.com/repos/nextcloud/server/releases?per_page=30", {
+        const res = await fetch("https://api.github.com/repos/nextcloud/server/releases?per_page=100", {
             headers: {
                 Accept: "application/vnd.github+json",
                 "User-Agent": "obenus-control-center",
@@ -105,14 +105,12 @@ async function checkNextcloudGithub(
         if (!Array.isArray(releases)) {
             return { status: "unknown", current: currentRaw, message: "respuesta inesperada" };
         }
-        const major = current.split(".")[0];
         const cutoff = Date.now() - delay * 86_400_000;
         const parsed: Array<{ version: string; publishedAt: string; ts: number }> = [];
         for (const r of releases) {
             if (r?.prerelease || r?.draft) continue;
             const tag = String(r?.tag_name || "").replace(/^v/, "");
             if (!/^\d+\.\d+\.\d+$/.test(tag)) continue;
-            if (tag.split(".")[0] !== major) continue;
             const iso = String(r?.published_at || "");
             const ts = Date.parse(iso);
             if (!Number.isFinite(ts)) continue;

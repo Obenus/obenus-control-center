@@ -71,7 +71,7 @@ export async function checkGithubEligible(
         };
     }
 
-    const url = `https://api.github.com/repos/${REPOS[app]}/releases?per_page=40`;
+    const url = `https://api.github.com/repos/${REPOS[app]}/releases?per_page=100`;
     let releases: any[];
     try {
         const res = await fetch(url, {
@@ -104,13 +104,6 @@ export async function checkGithubEligible(
         const tag = String(r?.tag_name || "");
         const version = normTag(app, tag);
         if (!isSemver(version)) continue;
-        // Stay on same major for n8n / glpi / kuma
-        if (
-            (app === "n8n" || app === "glpi" || app === "kuma") &&
-            version.split(".")[0] !== current.split(".")[0]
-        ) {
-            continue;
-        }
         const iso = String(r?.published_at || "");
         const ts = Date.parse(iso);
         if (!Number.isFinite(ts)) continue;

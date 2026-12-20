@@ -45,8 +45,13 @@ file_backups: require_sha256 = presence of .sha256 manifest; verify_sha256 = has
 1.5.13: multi_domain espera las mismas rondas HTTP seguidas que un fallo de un
   solo dominio. global_stack sigue abriéndose en la primera ronda si hay
   evidencia del servicio. Por defecto desactivado.
+1.5.14: si un dominio desaparece de Plesk, sus incidencias web se cierran sin
+  presentarlas como recuperación. Una web ligada a un contenedor recién
+  arrancado espera unos minutos antes de alertar. upstream_timeout se cierra
+  cuando la portada vuelve a responder. Por defecto desactivado.
 """
 import argparse
+import calendar
 import base64
 import zlib
 import concurrent.futures
@@ -74,7 +79,7 @@ import urllib.request
 import urllib.error
 from pathlib import Path
 
-VERSION = '1.5.13'
+VERSION = '1.5.14'
 TARGET = Path('/usr/local/sbin/obenus-nova.py')
 CONFIG = Path('/etc/obenus-monitor/nova.json')
 LEGACY_CONFIG = Path('/etc/obenus-monitor/telegram.json')
@@ -3446,6 +3451,8 @@ def web_health_defaults():
             'error al establecer una conexión con la base de datos',
         ],
         'web_health_custom_rules': [],
+        'web_health_domain_containers': {},
+        'web_health_update_grace_seconds': 900,
     }
 
 
@@ -4879,6 +4886,7 @@ def web_health_validate_config(cfg):
         'web_health_remind_seconds': (0, 86400),
         'web_health_retention_days': (1, 90),
         'web_health_group_seconds': (30, 3600),
+        'web_health_update_grace_seconds': (60, 3600),
     }
     clean = dict(cfg)
     for key, pair in bounds.items():
@@ -4905,6 +4913,8 @@ def web_health_validate_config(cfg):
             clean[key] = []
     if 'web_health_extra_urls' in clean and not isinstance(clean.get('web_health_extra_urls'), dict):
         clean['web_health_extra_urls'] = {}
+    if 'web_health_domain_containers' in clean and not isinstance(clean.get('web_health_domain_containers'), dict):
+        clean['web_health_domain_containers'] = {}
     for flag in ('web_health_enabled', 'web_health_http_fallback', 'web_health_wordpress_enabled', 'web_health_ai_enabled'):
         if flag in clean and not isinstance(clean.get(flag), bool):
             clean[flag] = bool(clean.get(flag)) if str(clean.get(flag)).lower() in ('1', 'true', 'yes') else False
@@ -5207,6 +5217,229 @@ def web_health_admin_close(state, incident_id, reason, actor='admin'):
     return True
 
 
+_WH_UPDATE_HTTP_CLASSES = ('timeout', 'http', 'http_502', 'http_503', 'http_504')
+_WH_UPDATE_LOG_RULES = ('http_refused', 'upstream_timeout', 'http_502', 'http_503', 'http_504')
+
+
+def _wh_container_name_ok(name):
+    return bool(re.match(r'^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$', str(name or '')))
+
+
+def _wh_parse_docker_time(value):
+    text = str(value or '').strip()
+    if not text or text.startswith('0001-'):
+        return 0
+    if text.endswith('Z'):
+        text = text[:-1]
+    if '.' in text:
+        text = text.split('.', 1)[0]
+    try:
+        parsed = datetime.datetime.strptime(text[:19], '%Y-%m-%dT%H:%M:%S')
+    except ValueError:
+        return 0
+    return calendar.timegm(parsed.timetuple())
+
+
+def web_health_known_containers(timeout=8):
+    if not shutil.which('docker'):
+        return set()
+    rc, output = command(['docker', 'ps', '-a', '--format', '{{.Names}}'], timeout)
+    if rc != 0:
+        return set()
+    names = set()
+    for line in (output or '').splitlines():
+        name = line.strip()
+        if _wh_container_name_ok(name):
+            names.add(name)
+    return names
+
+
+def web_health_domain_container(domain, cfg, known_containers=None):
+    """Contenedor ligado a un dominio. El mapa explícito gana al nombre del subdominio."""
+    domain = str(domain or '').strip().lower()
+    mapping = _wh_cfg_get(cfg, 'web_health_domain_containers') or {}
+    if isinstance(mapping, dict):
+        raw = mapping.get(domain)
+        if raw is None:
+            for key, value in mapping.items():
+                if str(key).strip().lower() == domain:
+                    raw = value
+                    break
+        if raw and _wh_container_name_ok(raw):
+            return str(raw)
+    label = domain.split('.')[0] if domain else ''
+    if domain.count('.') < 2 or not _wh_container_name_ok(label):
+        return ''
+    if known_containers is not None and label not in known_containers:
+        return ''
+    return label
+
+
+def web_health_inspect_container(name, timeout=8):
+    if not _wh_container_name_ok(name) or not shutil.which('docker'):
+        return None
+    rc, output = command([
+        'docker', 'inspect', '-f',
+        '{{.Id}}|{{.State.Status}}|{{.State.StartedAt}}|{{.Created}}',
+        name,
+    ], timeout)
+    if rc != 0:
+        return {'name': name, 'present': False}
+    parts = (output or '').strip().split('|')
+    if len(parts) < 4:
+        return {'name': name, 'present': False}
+    return {
+        'name': name,
+        'present': True,
+        'id': parts[0],
+        'status': parts[1].strip().lower(),
+        'started': _wh_parse_docker_time(parts[2]),
+        'created': _wh_parse_docker_time(parts[3]),
+    }
+
+
+def web_health_container_in_grace(name, now, grace, inspector=None):
+    inspector = inspector or web_health_inspect_container
+    info = inspector(name)
+    if not info or not info.get('present'):
+        return False
+    newest = max(float(info.get('started') or 0), float(info.get('created') or 0))
+    if newest <= 0:
+        return False
+    age = float(now) - newest
+    return -5 <= age <= float(grace)
+
+
+def web_health_grace_domains(cfg, domains, now, inspector=None, deadline=None):
+    if deadline is not None and _wh_deadline_left(deadline) < 0.2:
+        return set()
+    grace = float(_wh_cfg_get(cfg, 'web_health_update_grace_seconds') or 900)
+    known = None
+    mapping = _wh_cfg_get(cfg, 'web_health_domain_containers') or {}
+    if not isinstance(mapping, dict) or not mapping:
+        timeout = 2
+        if deadline is not None:
+            timeout = max(1, min(2, int(_wh_deadline_left(deadline))))
+        known = web_health_known_containers(timeout=timeout)
+    active = set()
+    for domain in domains or []:
+        if deadline is not None and _wh_deadline_left(deadline) < 0.15:
+            break
+        name = str(domain or '').strip().lower()
+        container = web_health_domain_container(name, cfg, known)
+        if not container:
+            continue
+        if inspector is None:
+            timeout = 2
+            if deadline is not None:
+                timeout = max(1, min(2, int(_wh_deadline_left(deadline)) or 1))
+            info_inspector = lambda c, timeout=timeout: web_health_inspect_container(c, timeout=timeout)
+        else:
+            info_inspector = inspector
+        if web_health_container_in_grace(container, now, grace, inspector=info_inspector):
+            active.add(name)
+    return active
+
+
+def _wh_update_like_sample(sample):
+    sample = sample or {}
+    if sample.get('ok'):
+        return False
+    err = str(sample.get('error_class') or '')
+    status = sample.get('final_status') if sample.get('final_status') is not None else sample.get('status')
+    if err in _WH_UPDATE_HTTP_CLASSES or status in (502, 503, 504):
+        return True
+    return False
+
+
+def web_health_incident_domains(rec):
+    rec = rec or {}
+    rule = str(rec.get('rule_id') or '')
+    if rule in ('multi_domain', 'global_stack'):
+        names = rec.get('affected') or [x for x in str(rec.get('domain') or '').split(',') if x]
+    else:
+        names = [x for x in str(rec.get('domain') or '').split(',') if x]
+    out = []
+    for name in names:
+        clean = str(name or '').strip().lower()
+        if clean and clean != '_global' and clean not in out:
+            out.append(clean)
+    return out
+
+
+def web_health_close_removed_domains(state, present_names, now):
+    """Cierra incidencias cuyo dominio ya no existe. No las marca como recuperadas."""
+    wh = state.setdefault('web_health', {})
+    store = wh.setdefault('incidents', {})
+    present = set(str(x).strip().lower() for x in (present_names or []) if str(x).strip())
+    closes = list(wh.get('domain_closes') or [])
+    closed = []
+    for iid, rec in list(store.items()):
+        if not isinstance(rec, dict):
+            continue
+        domains = web_health_incident_domains(rec)
+        if not domains:
+            continue
+        remaining = [name for name in domains if name in present]
+        gone = [name for name in domains if name not in present]
+        if not gone:
+            continue
+        rule = str(rec.get('rule_id') or '')
+        if remaining and rule == 'global_stack':
+            rec['affected'] = remaining
+            rec['domain'] = ','.join(remaining)
+            store[iid] = rec
+            continue
+        if remaining and rule == 'multi_domain' and len(remaining) >= 2:
+            rec['affected'] = remaining
+            rec['domain'] = ','.join(remaining)
+            store[iid] = rec
+            continue
+        if remaining and rule not in ('multi_domain', 'global_stack'):
+            continue
+        closed_rec = dict(rec)
+        closed_rec['status'] = 'cerrada_dominio_eliminado'
+        closed_rec['resolved_at'] = now
+        closed_rec['close_kind'] = 'domain_removed'
+        closed_rec['recovery_check'] = 'el dominio ya no está en el servidor: {}'.format(', '.join(gone))
+        wh.setdefault('history', []).append(closed_rec)
+        store.pop(iid, None)
+        if iid not in closes:
+            closes.append(iid)
+        closed.append(iid)
+    wh['incidents'] = store
+    wh['domain_closes'] = closes
+    for bag_name in ('http_fail', 'http_ok', 'http_domain'):
+        bag = wh.get(bag_name)
+        if isinstance(bag, dict):
+            for name in list(bag):
+                if str(name).strip().lower() not in present:
+                    bag.pop(name, None)
+    return closed
+
+
+def _wh_open_incident_domains(wh):
+    names = []
+    store = (wh or {}).get('incidents') or {}
+    if not isinstance(store, dict):
+        return names
+    for rec in store.values():
+        for name in web_health_incident_domains(rec if isinstance(rec, dict) else {}):
+            if name not in names:
+                names.append(name)
+    return names
+
+
+def _wh_domain_paths_missing(domain):
+    domain = str(domain or '').strip().lower()
+    if not web_health_valid_domain(domain):
+        return False
+    return (
+        not os.path.isdir('/var/www/vhosts/{}'.format(domain))
+        and not os.path.isdir('/var/www/vhosts/system/{}'.format(domain))
+    )
+
+
 def run_web_health(cfg, state, problem, details, now=None, dry_run=False, force=None):
     now = now or time.time()
     details = details if details is not None else {}
@@ -5233,14 +5466,25 @@ def run_web_health(cfg, state, problem, details, now=None, dry_run=False, force=
 
     domains = wh.get('domains') or []
     interval = float(_wh_cfg_get(cfg, 'web_health_discover_interval_seconds') or 3600)
+    cached_names = set(
+        str(d.get('name') or '').strip().lower()
+        for d in domains if isinstance(d, dict) and d.get('name')
+    )
+    missing_open = [
+        name for name in _wh_open_incident_domains(wh)
+        if name not in cached_names or _wh_domain_paths_missing(name)
+    ]
     discover_due = bool(force.get('discover')) or (
         now - float(wh.get('last_discover') or 0) >= interval
-    ) or (not domains and not wh.get('discover_attempted'))
+    ) or (not domains and not wh.get('discover_attempted')) or (
+        bool(missing_open) and now - float(wh.get('last_discover') or 0) >= 120
+    )
     if discover_due and _wh_deadline_left(deadline) > 0.2:
         wh['discover_attempted'] = True
         if not shutil.which('plesk') and not force.get('discover'):
             details['web_health_discover'] = 'Plesk no disponible'
             wh['last_discover'] = now
+            wh['discover_complete'] = False
         else:
             box = {}
 
@@ -5263,14 +5507,36 @@ def run_web_health(cfg, state, problem, details, now=None, dry_run=False, force=
                 found = box.get('found')
             if found is None:
                 domains = wh.get('domains') or []
+                wh['discover_complete'] = False
             elif found and found[0].get('discovery_error'):
                 details['web_health_discover'] = found[0].get('skip_reason') or 'error'
                 domains = wh.get('domains') or []
                 wh['last_discover'] = now
+                wh['discover_complete'] = False
             else:
                 wh['domains'] = found
                 domains = found
                 wh['last_discover'] = now
+                limit = 0
+                try:
+                    limit = int(_wh_cfg_get(cfg, 'web_health_max_domains') or 0)
+                except (TypeError, ValueError):
+                    limit = 0
+                truncated = bool(limit > 0 and len(found) >= limit)
+                wh['discover_complete'] = not truncated
+                if truncated:
+                    details['web_health_discover'] = 'lista recortada por max_domains'
+    if wh.get('discover_complete'):
+        present = [
+            str(d.get('name') or '').strip().lower()
+            for d in (wh.get('domains') or [])
+            if isinstance(d, dict) and d.get('name')
+        ]
+        closed_removed = web_health_close_removed_domains(state, present, now)
+        if closed_removed:
+            details['web_health_removed'] = len(closed_removed)
+        wh = state['web_health']
+        domains = wh.get('domains') or domains
     exclude_now = set(str(x).strip().lower() for x in (_wh_cfg_get(cfg, 'web_health_exclude_domains') or []) if str(x).strip())
     monitored = []
     skipped = []
@@ -5282,6 +5548,12 @@ def run_web_health(cfg, state, problem, details, now=None, dry_run=False, force=
             skipped.append(d)
         else:
             monitored.append(d)
+
+    grace_domains = web_health_grace_domains(
+        cfg, [d.get('name') for d in monitored], now, deadline=deadline
+    )
+    if grace_domains:
+        details['web_health_update_grace'] = ','.join(sorted(grace_domains))
 
     rules = web_health_all_rules(cfg)
     events = []
@@ -5612,6 +5884,9 @@ def run_web_health(cfg, state, problem, details, now=None, dry_run=False, force=
                 if sample.get('ok'):
                     ok_rounds[name] = int(ok_rounds.get(name) or 0) + 1
                     fail_rounds[name] = 0
+                elif name in grace_domains and _wh_update_like_sample(sample):
+                    # Durante el arranque del contenedor no cuenta como ronda fallida.
+                    pass
                 else:
                     fail_rounds[name] = int(fail_rounds.get(name) or 0) + 1
                     ok_rounds[name] = 0
@@ -5635,6 +5910,15 @@ def run_web_health(cfg, state, problem, details, now=None, dry_run=False, force=
     incidents = web_health_correlate(
         wh.get('event_buf') or [], _wh_cfg_get(cfg, 'web_health_group_seconds') or 300, cfg
     )
+    if grace_domains:
+        kept_incidents = []
+        for inc in incidents:
+            domain = str(inc.get('domain') or '').strip().lower()
+            rule = str(inc.get('rule_id') or '')
+            if domain in grace_domains and rule in _WH_UPDATE_LOG_RULES:
+                continue
+            kept_incidents.append(inc)
+        incidents = kept_incidents
     present = set(inc.get('id') for inc in incidents)
     for domain, stamps in (wh.get('warn_buckets') or {}).items():
         if len(stamps or []) < warn_th:
@@ -5666,7 +5950,10 @@ def run_web_health(cfg, state, problem, details, now=None, dry_run=False, force=
         if name not in monitored_names:
             continue
         fails = int((wh.get('http_fail') or {}).get(name) or 0)
-        if probe and not probe.get('ok') and fails >= confirm:
+        if (
+            probe and not probe.get('ok') and fails >= confirm
+            and not (name in grace_domains and _wh_update_like_sample(probe))
+        ):
             incidents.append({
                 'id': web_health_incident_id('http_local', name, ''),
                 'domain': name,
@@ -5688,6 +5975,7 @@ def run_web_health(cfg, state, problem, details, now=None, dry_run=False, force=
     failed_now = [
         name for name, probe in fresh_http.items()
         if probe and not probe.get('ok') and not probe.get('protected')
+        and not (name in grace_domains and _wh_update_like_sample(probe))
     ]
     # Solo una ronda HTTP completa mueve el contador. Una ronda parcial no
     # confirma multi_domain ni borra un fallo anterior.
@@ -5754,6 +6042,22 @@ def run_web_health(cfg, state, problem, details, now=None, dry_run=False, force=
             wh['last_wp'] = now
 
     store = wh.setdefault('incidents', {})
+    emit_problem = problem
+
+    def problem(key, message, threshold=2):
+        rec = store.get(key) if isinstance(store.get(key), dict) else {}
+        domains = web_health_incident_domains(rec) or [
+            str(rec.get('domain') or '').strip().lower()
+        ]
+        rule = str(rec.get('rule_id') or '')
+        held = bool(domains) and all(name in grace_domains for name in domains if name)
+        update_rule = rule in _WH_UPDATE_LOG_RULES or rule in ('http_local', 'multi_domain', 'global_stack')
+        if held and update_rule:
+            rec['status'] = 'espera_actualizacion'
+            store[key] = rec
+            return
+        emit_problem(key, message, threshold)
+
     auth_ok_now = set(str(x).lower() for x in (_wh_cfg_get(cfg, 'web_health_auth_ok_domains') or []))
     for iid, rec in list(store.items()):
         domain = str(rec.get('domain') or '').lower()
@@ -6068,6 +6372,48 @@ def run_web_health(cfg, state, problem, details, now=None, dry_run=False, force=
             if _wh_min_severity_ok(cfg, rec.get('severity') or 'medium'):
                 problem(iid, '{} | {} | sin repetición observada'.format(rec.get('title'), domain), 1)
             store[iid] = rec
+        elif rule == 'upstream_timeout':
+            still = any(
+                (ev.get('domain') or '') == domain and 'upstream_timeout' in (ev.get('rule_ids') or [])
+                for ev in (wh.get('event_buf') or [])
+            )
+            sample = fresh_http.get(domain) if domain in fresh_http else None
+            if not sample:
+                sample = (wh.get('http_domain') or {}).get(domain) or {}
+                http_interval = float(_wh_cfg_get(cfg, 'web_health_http_interval_seconds') or 300)
+                sample_age = now - float(sample.get('sample_ts') or 0)
+                if not sample.get('sample_ts') or sample_age > http_interval:
+                    sample = {}
+            site_ok = bool(sample and sample.get('ok') and sample.get('complete', True))
+            if still:
+                rec['ok_streak'] = 0
+                rec['status'] = 'activa'
+                if _wh_min_severity_ok(cfg, rec.get('severity') or 'medium'):
+                    problem(iid, '{} | {} | {}'.format(rec.get('title'), domain, 'ALTO'), 1)
+                store[iid] = rec
+                continue
+            if site_ok:
+                rec['ok_streak'] = int(rec.get('ok_streak') or 0) + 1
+                if rec['ok_streak'] >= recover_n:
+                    rec['status'] = 'resuelta'
+                    rec['resolved_at'] = now
+                    rec['recovery_check'] = (
+                        'sin nuevo timeout del proxy y portada correcta tras {} lecturas'.format(recover_n)
+                    )
+                    history.append(rec)
+                    if iid not in verified:
+                        verified.append(iid)
+                    store.pop(iid, None)
+                    continue
+                rec['status'] = 'recuperacion_en_observacion'
+                if _wh_min_severity_ok(cfg, rec.get('severity') or 'medium'):
+                    problem(iid, '{} | {} | en observación'.format(rec.get('title'), domain), 1)
+                store[iid] = rec
+                continue
+            rec['status'] = 'sin_evidencia_nueva'
+            if _wh_min_severity_ok(cfg, rec.get('severity') or 'medium'):
+                problem(iid, '{} | {} | sin repetición observada'.format(rec.get('title'), domain), 1)
+            store[iid] = rec
         else:
             if rule == 'php_warning':
                 scan = wh.get('log_scan') or {}
@@ -6357,6 +6703,18 @@ def web_health_format_alert(incident, recovered=False):
     icon = '🟢' if recovered else {'critical': '🚨', 'high': '🔴', 'medium': '🟡', 'info': '🔵'}.get(sev, '🟡')
     domain = sanitize_web_text(incident.get('domain') or '—', 120)
     attack = bool(incident.get('attack'))
+    if recovered and incident.get('close_kind') == 'domain_removed':
+        lines = [
+            '⚪ <b>NOVA | DOMINIO ELIMINADO</b>',
+            '<b>Servidor:</b> {}'.format(escape_html(HOST)),
+            '<b>Dominio:</b> {}'.format(escape_html(domain)),
+            '<b>Incidencia:</b> {}'.format(escape_html(incident.get('title') or incident.get('id'))),
+            '<b>Cierre:</b> el dominio ya no está en el servidor. No es una recuperación de la web.',
+            '<b>Comprobación:</b> {}'.format(escape_html(
+                incident.get('recovery_check') or 'dominio ausente en el descubrimiento de Plesk'
+            )),
+        ]
+        return fit_telegram_message('\n'.join(lines))
     if recovered:
         lines = [
             '{} <b>NOVA | {}</b>'.format(icon, 'ATAQUE FINALIZADO' if attack else 'SERVICIO RECUPERADO'),
@@ -6722,6 +7080,10 @@ def checks(cfg, state, include_s3=False):
                 policy = docker_restart_policy(name)
                 if policy in ('no', '') and st in ('exited', 'created'):
                     continue
+                grace = float(cfg.get('web_health_update_grace_seconds') or 900)
+                if web_health_enabled(cfg) and web_health_container_in_grace(name, time.time(), grace):
+                    details['docker_update_grace'] = name
+                    continue
                 problem('docker_state_' + name, 'Docker detenido: {} ({})'.format(name, status))
             info.append('Docker {} contenedores'.format(len(containers)))
             details['docker'] = '{} detectados'.format(len(containers))
@@ -6981,6 +7343,19 @@ def apply_alert_transitions(cfg, state, problems, now, maintenance, include_s3=F
                     previous.pop(key, None)
                     wh_alerts['silent_clears'] = [x for x in silent if x != key]
                     report_line('CLEAR administrativo ' + key)
+                    continue
+                removed = wh_alerts.get('domain_closes') or []
+                if key in removed:
+                    if item.get('notified'):
+                        if _notify(cfg, state, key, item.get('message') or key, True, now, maintenance):
+                            report_line('CIERRE dominio eliminado ' + key)
+                        else:
+                            previous[key] = item
+                            continue
+                    else:
+                        report_line('CLEAR dominio eliminado ' + key)
+                    previous.pop(key, None)
+                    wh_alerts['domain_closes'] = [x for x in removed if x != key]
                     continue
                 verified = wh_alerts.get('verified_recoveries') or []
                 if key not in verified:
