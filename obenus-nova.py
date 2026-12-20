@@ -42,6 +42,9 @@ file_backups: require_sha256 = presence of .sha256 manifest; verify_sha256 = has
 1.5.12: un sondeo automatizado se anuncia en Telegram como ATAQUE, con el tipo
   de sonda y la IP. Un ciclo interno de Apache se cierra cuando el error no se
   repite y la portada responde. Por defecto desactivado.
+1.5.13: multi_domain espera las mismas rondas HTTP seguidas que un fallo de un
+  solo dominio. global_stack sigue abriéndose en la primera ronda si hay
+  evidencia del servicio. Por defecto desactivado.
 """
 import argparse
 import base64
@@ -71,7 +74,7 @@ import urllib.request
 import urllib.error
 from pathlib import Path
 
-VERSION = '1.5.12'
+VERSION = '1.5.13'
 TARGET = Path('/usr/local/sbin/obenus-nova.py')
 CONFIG = Path('/etc/obenus-monitor/nova.json')
 LEGACY_CONFIG = Path('/etc/obenus-monitor/telegram.json')
@@ -5682,10 +5685,35 @@ def run_web_health(cfg, state, problem, details, now=None, dry_run=False, force=
                 'count': fails,
                 'facts': True,
             })
+    failed_now = [
+        name for name, probe in fresh_http.items()
+        if probe and not probe.get('ok') and not probe.get('protected')
+    ]
+    # Solo una ronda HTTP completa mueve el contador. Una ronda parcial no
+    # confirma multi_domain ni borra un fallo anterior.
+    http_round_complete = bool(
+        scan_http and fresh_http and float(wh.get('last_http') or 0) == float(now)
+    )
+    if http_round_complete:
+        if len(failed_now) >= 2:
+            wh['multi_domain_fail'] = int(wh.get('multi_domain_fail') or 0) + 1
+        else:
+            wh['multi_domain_fail'] = 0
     if fresh_http:
         global_inc = web_health_global_incident(fresh_http, _wh_host_evidence(details))
         if global_inc:
-            incidents.append(global_inc)
+            if global_inc.get('rule_id') == 'global_stack':
+                incidents.append(global_inc)
+            elif int(wh.get('multi_domain_fail') or 0) >= confirm:
+                streak = int(wh.get('multi_domain_fail') or 0)
+                global_inc = dict(global_inc)
+                global_inc['count'] = streak
+                global_inc['causes'] = [
+                    'Hecho: {} dominios con fallo HTTP local.'.format(len(failed_now)),
+                    'Hecho: {} rondas fallidas consecutivas.'.format(streak),
+                    'Hipótesis pendiente: servicio común (web, PHP o base de datos).',
+                ]
+                incidents.append(global_inc)
 
     http_now = dict(wh.get('http_domain') or {})
     http_now.update(fresh_http)

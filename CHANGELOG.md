@@ -8,6 +8,8 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 
 ### Added
 - OCC muestra Web Health por servidor: cobertura, disponibilidad, dominios observados, incidencias, historial y opciones del módulo. Guardar opciones solo cambia ese servidor.
+- NOVA **1.5.13**: `multi_domain` espera las mismas rondas HTTP seguidas que el fallo de un solo dominio. `global_stack` sigue abriéndose en la primera ronda cuando hay evidencia del servicio. Aplicado solo en ProBetaX. Ver `docs/NOVA-1.5.13.md`.
+- Informe diario de seguridad: las IP de los servidores activos no cuentan como acceso inesperado, y un día sin registro de Fail2Ban no se trata como defensa caída.
 - NOVA **1.5.10**: estabilización previa al piloto. El ACK y el mute WAF sobreviven al persistido en el identificador correlacionado, y un fallo de cualquier dominio afectado cancela la recuperación pendiente de `multi_domain` y `global_stack`. Aplicado solo en ProBetaX. OCC retiene la flota 24 horas. Ver `docs/NOVA-1.5.10.md`.
 - NOVA **1.5.9**: corrige los bloqueos de la auditoría de 1.5.8. S3 no toca el estado web, una muestra HTTP fallida cancela la recuperación pendiente, la correlación WAF conserva alerta y ACK, y el lector no pierde el registro siguiente ni la cola de rotación. No desplegado. Ver `docs/NOVA-1.5.9.md`.
 - NOVA **1.5.8**: estabilización de Web Health tras la auditoría de 1.5.7. El CLI web no toca alertas de host, las recuperaciones exigen lectura completa, los tokens no quedan en claves de estado y la rotación conserva la cola pendiente. No desplegado. Ver `docs/NOVA-1.5.8.md`.

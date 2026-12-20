@@ -114,6 +114,9 @@ export async function generateSecurityDailyReport(day = previousReportDay()): Pr
         where: { status: "ACTIVE" },
         orderBy: { name: "asc" },
     });
+    for (const server of servers) {
+        if (server.ip) trusted.add(server.ip);
+    }
 
     const findings: ServerSecurityFinding[] = [];
     for (const server of servers) {

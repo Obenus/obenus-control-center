@@ -18,6 +18,7 @@ export type SecuritySnapshot = {
     topSshIps: IpCount[];
     unexpectedLogins: LoginHit[];
     authLogFound: boolean;
+    f2bCover: boolean;
 };
 
 export type ServerSecurityFinding = {
@@ -104,6 +105,7 @@ export function parseSecuritySnapshot(stdout: string): SecuritySnapshot | null {
         topSshIps: [],
         unexpectedLogins: [],
         authLogFound: false,
+        f2bCover: true,
     };
     for (const line of lines) {
         const [key, ...rest] = line.split(" ");
@@ -113,6 +115,7 @@ export function parseSecuritySnapshot(stdout: string): SecuritySnapshot | null {
         else if (key === "MAIL_BAN") snap.mailBans = clipInt(rest[0]);
         else if (key === "MODSEC") snap.modsec = clipInt(rest[0]);
         else if (key === "AUTH_LOG") snap.authLogFound = rest[0] === "1";
+        else if (key === "F2B_COVER") snap.f2bCover = rest[0] === "1";
         else if (key === "TOP_SSH" && rest.length >= 2 && snap.topSshIps.length < 8) {
             const ip = safeIp(rest[0]);
             if (ip) snap.topSshIps.push({ ip, count: clipInt(rest[1]) });
@@ -143,9 +146,13 @@ export function findingsFromSnapshot(
 ): string[] {
     const findings: string[] = [];
     if (!snap.authLogFound) findings.push("No se pudo leer el registro de accesos SSH");
+    if (!snap.f2bCover) findings.push("No está el registro de Fail2Ban de ese día");
     if (snap.sshBans > 0) findings.push(`${snap.sshBans} bloqueos Fail2Ban de SSH`);
     if (snap.mailBans > 0) findings.push(`${snap.mailBans} bloqueos Fail2Ban de correo`);
     if (snap.sshFailed >= 25) findings.push(`${snap.sshFailed} intentos SSH fallidos`);
+    if (snap.f2bCover && snap.sshFailed >= 25 && snap.sshBans === 0) {
+        findings.push("Fail2Ban no registró bloqueos SSH ese día");
+    }
     const top = snap.topSshIps[0];
     if (top && top.count >= 8) findings.push(`Ráfaga SSH desde ${top.ip}: ${top.count} fallos`);
     if (snap.mailFailed >= 30) findings.push(`${snap.mailFailed} fallos de autenticación de correo`);
@@ -195,13 +202,22 @@ if [ -n "$AUTH_FILES" ]; then
 else
   journalctl --since "$DAY 00:00:00" --until "$NEXT 00:00:00" --no-pager 2>/dev/null | grep "Accepted " | awk "{ ip=\\"\\"; user=\\"\\"; for (i=1;i<=NF;i++) { if (\\$i==\\"from\\") ip=\\$(i+1); if (\\$i==\\"for\\") user=\\$(i+1) } if (ip!=\\"\\") print \\"LOGIN\\", ip, user }" | sort -u | head -n 40
 fi
+F2B_TMP="/tmp/occ-sec-f2b.$$"
+: > "$F2B_TMP"
 if [ -f /var/log/fail2ban.log ] || ls /var/log/fail2ban.log* >/dev/null 2>&1; then
-  echo SSH_BAN $(scan_logs /var/log/fail2ban.log /var/log/fail2ban.log.* /var/log/fail2ban.log-* | grep -F "$DAY" | grep " Ban " | grep -E "\\[ssh" | wc -l | tr -d " ")
-  echo MAIL_BAN $(scan_logs /var/log/fail2ban.log /var/log/fail2ban.log.* /var/log/fail2ban.log-* | grep -F "$DAY" | grep " Ban " | grep -E "\\[dovecot|\\[postfix" | wc -l | tr -d " ")
-else
-  echo SSH_BAN 0
-  echo MAIL_BAN 0
+  scan_logs /var/log/fail2ban.log /var/log/fail2ban.log.* /var/log/fail2ban.log-* | grep -F "$DAY" >> "$F2B_TMP" || true
 fi
+if [ ! -s "$F2B_TMP" ]; then
+  journalctl -u fail2ban --since "$DAY 00:00:00" --until "$NEXT 00:00:00" -o short-iso --no-pager 2>/dev/null | grep -F "$DAY" >> "$F2B_TMP" || true
+fi
+if [ -s "$F2B_TMP" ]; then
+  echo F2B_COVER 1
+else
+  echo F2B_COVER 0
+fi
+echo SSH_BAN $(grep " Ban " "$F2B_TMP" | grep -E "\\[(ssh|sshd|ssh-iptables)\\]" | wc -l | tr -d " ")
+echo MAIL_BAN $(grep " Ban " "$F2B_TMP" | grep -Ei "\\[[^]]*(dovecot|postfix|exim)[^]]*\\]" | wc -l | tr -d " ")
+rm -f "$F2B_TMP"
 MAIL=$(scan_logs /var/log/maillog /var/log/maillog-* /var/log/maillog.* /var/log/mail.log /var/log/mail.log.* | grep -E "$TOK|$DAY" | grep -ciE "authentication failed|auth failed")
 echo MAIL_FAIL \${MAIL:-0}
 MOD=0

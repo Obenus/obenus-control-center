@@ -53,6 +53,16 @@ describe("security daily report", () => {
         assert.equal(findings.some((f) => /todo bien|sin incidencias/i.test(f)), false);
     });
 
+    it("no toma como defensa caída un día sin registro de Fail2Ban", () => {
+        const snap = parseSecuritySnapshot(
+            ["OCC_SEC_V1", "AUTH_LOG 1", "SSH_FAIL 80", "SSH_BAN 0", "MAIL_FAIL 0", "MAIL_BAN 0", "MODSEC 0", "F2B_COVER 0"].join("\n")
+        );
+        assert.ok(snap);
+        const findings = findingsFromSnapshot(snap!, new Set());
+        assert.ok(findings.some((f) => f.includes("No está el registro de Fail2Ban")));
+        assert.equal(findings.some((f) => f.includes("no registró bloqueos")), false);
+    });
+
     it("el comando remoto solo lleva una fecha validada", () => {
         assert.equal(syslogDayToken("2026-12-08"), "Dec  8");
         const cmd = securityCollectCommand("2026-12-18");

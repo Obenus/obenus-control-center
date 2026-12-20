@@ -67,6 +67,8 @@ bantime  = 86400
 
 En Apache genérico, cambia `logpath` por `/var/log/apache2/access.log` y `/var/log/apache2/other_vhosts_access.log`. En nginx, por `/var/log/nginx/access.log`. Usa solo los archivos que existan y que tengan el formato de arriba.
 
+En Plesk, `access_log` y `access_ssl_log` a veces están vacíos y el tráfico vivo queda en `proxy_access_log` y `proxy_access_ssl_log`. Mira cuál tiene líneas recientes. No pongas los dos si registran la misma petición: el umbral se alcanzaría a la mitad. Si el registro mezcla la IP del proxy con la IP del visitante, ignora los rangos privados y no actives la jaula cuando casi todas las líneas son del proxy.
+
 ### `/etc/fail2ban/filter.d/obenus-web-attack.conf`
 
 ```ini
