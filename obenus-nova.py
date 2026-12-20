@@ -39,6 +39,9 @@ file_backups: require_sha256 = presence of .sha256 manifest; verify_sha256 = has
 1.5.11: una línea de cron o un nombre de script con «tls» ya no abre una
   incidencia de certificado. La incidencia TLS de _global se cierra cuando el
   registro deja de mostrar un fallo real. Por defecto desactivado.
+1.5.12: un sondeo automatizado se anuncia en Telegram como ATAQUE, con el tipo
+  de sonda y la IP. Un ciclo interno de Apache se cierra cuando el error no se
+  repite y la portada responde. Por defecto desactivado.
 """
 import argparse
 import base64
@@ -68,7 +71,7 @@ import urllib.request
 import urllib.error
 from pathlib import Path
 
-VERSION = '1.5.11'
+VERSION = '1.5.12'
 TARGET = Path('/usr/local/sbin/obenus-nova.py')
 CONFIG = Path('/etc/obenus-monitor/nova.json')
 LEGACY_CONFIG = Path('/etc/obenus-monitor/telegram.json')
@@ -3382,6 +3385,20 @@ def _wh_min_severity_ok(cfg, severity):
 _WH_ACCESS_RE = re.compile(
     r'^\S+ \S+ \S+ \[[^\]]+\] "(?:GET|POST|HEAD|PUT|DELETE|OPTIONS|PATCH) [^"]*" (\d{3}) '
 )
+_WH_ACCESS_FULL_RE = re.compile(
+    r'^(\S+) \S+ \S+ \[[^\]]+\] "(GET|POST|HEAD|PUT|DELETE|OPTIONS|PATCH) ([^"]*) HTTP/[^"]*" (\d{3})'
+)
+_WH_PROBE_LABELS = {
+    'author': 'enumeración de usuarios de WordPress (?author=)',
+    'users': 'listado de usuarios de WordPress (wp-json)',
+    'secrets': 'búsqueda de ficheros secretos (.env, .git, copias de configuración)',
+    'wordpress': 'sondeo de instalador, XML-RPC o rutas de WordPress',
+    'rce': 'intento de ejecución remota (PHPUnit, phpinfo, cgi-bin)',
+    'traversal': 'intento de leer ficheros del sistema',
+    'webshell': 'búsqueda de puertas traseras PHP',
+    'backup': 'búsqueda de copias de seguridad o volcados SQL',
+    'actuator': 'sondeo de paneles de diagnóstico (actuator, profiler)',
+}
 _WH_LOG_TS_RE = re.compile(
     r'\[(\d{2})/([A-Za-z]{3})/(\d{4}):(\d{2}):(\d{2}):(\d{2}) ([+-]\d{4})\]'
 )
@@ -3523,6 +3540,79 @@ def _wh_path_allowed(path):
     if os.path.realpath(path) != real:
         return False
     return True
+
+
+def web_health_probe_kind(uri, status=None):
+    """Clasifica una URI de sondeo habitual. None si no es una sonda conocida."""
+    raw = str(uri or '')
+    path = raw.split('?', 1)[0]
+    query = raw.split('?', 1)[1] if '?' in raw else ''
+    low = raw.lower()
+    path_low = path.lower()
+    try:
+        code = int(status) if status is not None and str(status) != '' else None
+    except (TypeError, ValueError):
+        code = None
+    if re.search(r'(?:^|[?&])author=', low) or re.search(r'(?:^|[?&])author=', query.lower()):
+        return 'author'
+    if 'wp-json/wp/v2/users' in low or 'rest_route=/wp/v2/users' in low:
+        return 'users'
+    if re.search(r'(?:^|/)\.(?:env|git|svn|hg|aws|docker|ssh)(?:/|$|\.)', path_low) or re.search(
+        r'(?:wp-config\.php(?:\.|~|$)|/\.git-credentials|/credentials\.json|/config\.json$)', path_low
+    ):
+        if path_low.endswith('.json') and '/wp-json/' in path_low:
+            pass
+        else:
+            return 'secrets'
+    if any(token in path_low for token in (
+        'wp-admin/install.php', 'wlwmanifest.xml', 'wp-config.php.bak', 'wp-config.php.old',
+        'wp-config.php.save', 'wp-config.php~',
+    )):
+        return 'wordpress'
+    if 'xmlrpc.php' in path_low and code in (400, 404):
+        return 'wordpress'
+    if any(token in path_low for token in (
+        'phpunit', 'eval-stdin.php', 'phpinfo', '/cgi-bin/', 'hnap1', 'boaform',
+    )):
+        return 'rce'
+    if '../' in raw or '..%2f' in low or 'etc/passwd' in low or '/proc/self/' in low:
+        return 'traversal'
+    if any(token in path_low for token in (
+        'eval-stdin', 'wp_filemanager', 'hellopress', 'alfa.php', 'wso.php', 'shell.php',
+        'filemanager.php', 'about.php',
+    )):
+        return 'webshell'
+    if path_low.endswith(('.sql', '.sql.gz', '.bak', '.old', '.swp')) or path_low.endswith('debug.log'):
+        return 'backup'
+    if any(token in path_low for token in (
+        '/actuator', '/telescope/', '/_profiler', '/_ignition', '/server-status', '/phpmyadmin', '/adminer',
+    )):
+        return 'actuator'
+    if code in (404, 500) and path_low.endswith('.php') and not path_low.endswith((
+        '/index.php', '/wp-login.php', '/wp-cron.php', '/xmlrpc.php',
+    )):
+        # Un PHP inexistente o que revienta al ser inventado es el patrón del escáner.
+        # xmlrpc y wp-login quedan fuera: pueden ser uso real.
+        if code == 404 or '/wp-content/' in path_low or '/wp-includes/' in path_low or path_low.count('/') <= 2:
+            return 'webshell'
+    return None
+
+
+def web_health_probe_from_line(line):
+    """Extrae IP, URI, estado y tipo de sonda de una línea de acceso."""
+    match = _WH_ACCESS_FULL_RE.match(str(line or ''))
+    if not match:
+        return None
+    ip, _method, uri, status = match.groups()
+    kind = web_health_probe_kind(uri, status)
+    if not kind:
+        return None
+    return {
+        'ip': ip,
+        'uri': uri,
+        'status': int(status),
+        'kind': kind,
+    }
 
 
 def _wh_is_access_source(source, line):
@@ -5192,6 +5282,7 @@ def run_web_health(cfg, state, problem, details, now=None, dry_run=False, force=
 
     rules = web_health_all_rules(cfg)
     events = []
+    probe_events = []
     window = float(_wh_cfg_get(cfg, 'web_health_group_seconds') or 300)
     warn_th = int(_wh_cfg_get(cfg, 'web_health_php_warn_threshold') or 20)
     cursors = wh.setdefault('cursors', {})
@@ -5254,6 +5345,16 @@ def run_web_health(cfg, state, problem, details, now=None, dry_run=False, force=
             if was_base:
                 continue
             for line in web_health_join_multiline(lines):
+                probe = web_health_probe_from_line(line)
+                if probe and domain and domain != '_global':
+                    parsed_probe = _wh_parse_log_ts(line, None)
+                    probe_events.append({
+                        'ts': parsed_probe if parsed_probe is not None else now,
+                        'domain': domain,
+                        'ip': probe.get('ip') or '',
+                        'kind': probe.get('kind') or '',
+                        'status': probe.get('status'),
+                    })
                 hits = web_health_classify_event(line, rules, path)
                 if not hits:
                     continue
@@ -5337,6 +5438,20 @@ def run_web_health(cfg, state, problem, details, now=None, dry_run=False, force=
         clean_buf.extend(kept)
     wh['event_buf'] = clean_buf
     wh['event_buf_dropped'] = dropped
+    probe_buf = [p for p in (wh.get('probe_buf') or []) if isinstance(p, dict)]
+    probe_buf.extend(probe_events)
+    kept_probes = []
+    for item in probe_buf:
+        if not (-5 <= now - float(item.get('ts') or 0) <= window):
+            continue
+        kept_probes.append({
+            'ts': item.get('ts'),
+            'domain': item.get('domain') or '',
+            'ip': sanitize_web_text(item.get('ip') or '', 64),
+            'kind': item.get('kind') or '',
+            'status': item.get('status'),
+        })
+    wh['probe_buf'] = kept_probes[-800:]
 
     # La ventana se reconstruye desde el buffer ya releído: un sello antiguo
     # con hora mal interpretada no debe seguir contando como aviso reciente.
@@ -5594,6 +5709,8 @@ def run_web_health(cfg, state, problem, details, now=None, dry_run=False, force=
                 'No afirmar que la web responde con una muestra antigua o fallida.',
             ]
 
+    web_health_mark_attacks(incidents, wh, fresh_http, window, now)
+
     if _wh_cfg_get(cfg, 'web_health_wordpress_enabled') and _wh_deadline_left(deadline) > 1:
         due = force.get('wordpress') or now - float(wh.get('last_wp') or 0) >= float(
             _wh_cfg_get(cfg, 'web_health_wordpress_interval_seconds') or 86400
@@ -5753,6 +5870,9 @@ def run_web_health(cfg, state, problem, details, now=None, dry_run=False, force=
             'evidence': inc.get('evidence'),
             'component': inc.get('component'),
             'rule_id': inc.get('rule_id'),
+            'attack': bool(inc.get('attack')),
+            'attack_kind': inc.get('attack_kind') or '',
+            'attack_ips': list(inc.get('attack_ips') or []),
             'affected': inc.get('affected') or ([x for x in str(inc.get('domain') or '').split(',') if x] if inc.get('rule_id') in ('global_stack', 'multi_domain') else old.get('affected')),
             'first_seen': old.get('first_seen') or now,
             'last_seen': now if fresh or not old else old.get('last_seen') or now,
@@ -5852,7 +5972,10 @@ def run_web_health(cfg, state, problem, details, now=None, dry_run=False, force=
             if rec['ok_streak'] >= recover_n:
                 rec['status'] = 'resuelta'
                 rec['resolved_at'] = now
-                rec['recovery_check'] = 'sondas HTTP nuevas y completas: {}'.format(recover_n)
+                if rec.get('attack'):
+                    rec['recovery_check'] = 'el ataque dejó de repetirse y la portada responde'
+                else:
+                    rec['recovery_check'] = 'sondas HTTP nuevas y completas: {}'.format(recover_n)
                 history.append(rec)
                 if iid not in verified:
                     verified.append(iid)
@@ -5862,6 +5985,61 @@ def run_web_health(cfg, state, problem, details, now=None, dry_run=False, force=
                 if _wh_min_severity_ok(cfg, rec.get('severity') or 'medium'):
                     problem(iid, '{} | {} | en observación'.format(rec.get('title'), domain), 1)
                 store[iid] = rec
+        elif rule == 'apache_internal':
+            scan = wh.get('log_scan') or {}
+            cov = (scan.get('domains') or {}).get(domain) or (wh.get('log_coverage') or {}).get(domain) or {}
+            scan_ok = bool(
+                wh.get('log_scanned')
+                and scan.get('complete')
+                and scan.get('ts') == now
+                and cov
+                and cov.get('ok')
+                and not cov.get('missing')
+                and not cov.get('loss')
+                and not cov.get('saturated')
+                and not wh.get('log_backlog')
+            )
+            still = any(
+                (ev.get('domain') or '') == domain and 'apache_internal' in (ev.get('rule_ids') or [])
+                for ev in (wh.get('event_buf') or [])
+            )
+            sample = fresh_http.get(domain) if domain in fresh_http else None
+            if not sample:
+                sample = (wh.get('http_domain') or {}).get(domain) or {}
+                http_interval = float(_wh_cfg_get(cfg, 'web_health_http_interval_seconds') or 300)
+                sample_age = now - float(sample.get('sample_ts') or 0)
+                if not sample.get('sample_ts') or sample_age > http_interval:
+                    sample = {}
+            site_ok = bool(sample and sample.get('ok') and sample.get('complete', True))
+            if still:
+                rec['ok_streak'] = 0
+                rec['status'] = 'activa'
+                if _wh_min_severity_ok(cfg, rec.get('severity') or 'medium'):
+                    problem(iid, '{} | {} | {}'.format(rec.get('title'), domain, 'MEDIO'), 1)
+                store[iid] = rec
+                continue
+            if scan_ok and site_ok:
+                rec['ok_streak'] = int(rec.get('ok_streak') or 0) + 1
+                if rec['ok_streak'] >= recover_n:
+                    rec['status'] = 'resuelta'
+                    rec['resolved_at'] = now
+                    rec['recovery_check'] = (
+                        'sin ciclo interno de Apache y portada correcta tras {} lecturas'.format(recover_n)
+                    )
+                    history.append(rec)
+                    if iid not in verified:
+                        verified.append(iid)
+                    store.pop(iid, None)
+                    continue
+                rec['status'] = 'recuperacion_en_observacion'
+                if _wh_min_severity_ok(cfg, rec.get('severity') or 'medium'):
+                    problem(iid, '{} | {} | en observación'.format(rec.get('title'), domain), 1)
+                store[iid] = rec
+                continue
+            rec['status'] = 'sin_evidencia_nueva'
+            if _wh_min_severity_ok(cfg, rec.get('severity') or 'medium'):
+                problem(iid, '{} | {} | sin repetición observada'.format(rec.get('title'), domain), 1)
+            store[iid] = rec
         else:
             if rule == 'php_warning':
                 scan = wh.get('log_scan') or {}
@@ -6045,13 +6223,115 @@ def web_health_wordpress_audit(domain_info, timeout=20):
     return result
 
 
+def _wh_probe_labels(kinds):
+    labels = []
+    for kind in kinds:
+        label = _WH_PROBE_LABELS.get(kind) or kind
+        if label and label not in labels:
+            labels.append(label)
+    return labels
+
+
+def web_health_mark_attacks(incidents, wh, fresh_http, window, now):
+    """Si la incidencia nace de sondas conocidas, el aviso debe decir ATAQUE."""
+    window = float(window or 300)
+    probes = [p for p in (wh.get('probe_buf') or []) if isinstance(p, dict)]
+    for inc in incidents or []:
+        rule = str(inc.get('rule_id') or '')
+        if rule not in ('http_500', 'http_502', 'http_503', 'apache_internal', 'ah01075'):
+            continue
+        domain = inc.get('domain') or ''
+        related = [
+            p for p in probes
+            if (p.get('domain') or '') == domain and -5 <= now - float(p.get('ts') or 0) <= window
+        ]
+        evidence = ' '.join(str(x) for x in (inc.get('evidence') or []))
+        kinds = []
+        ips = []
+        for line in inc.get('evidence') or []:
+            parsed = web_health_probe_from_line(line)
+            if parsed:
+                kinds.append(parsed.get('kind'))
+                if parsed.get('ip'):
+                    ips.append(parsed.get('ip'))
+            else:
+                kind = web_health_probe_kind(line)
+                if kind:
+                    kinds.append(kind)
+        client_ips = re.findall(r'\[client ([0-9a-fA-F\.:]+)', evidence)
+        if rule == 'apache_internal' and client_ips:
+            related_ip = [p for p in related if p.get('ip') in client_ips]
+            if related_ip:
+                related = related_ip
+        for item in related:
+            if item.get('kind'):
+                kinds.append(item.get('kind'))
+            if item.get('ip'):
+                ips.append(item.get('ip'))
+        kinds = [k for k in kinds if k]
+        uniq_ips = []
+        for ip in ips + client_ips:
+            if ip and ip not in uniq_ips:
+                uniq_ips.append(ip)
+        probe_hits = len(related)
+        evidence_hits = sum(1 for line in (inc.get('evidence') or []) if web_health_probe_from_line(line) or web_health_probe_kind(line))
+        enough = False
+        if rule.startswith('http_') and evidence_hits and evidence_hits >= len(inc.get('evidence') or []):
+            enough = True
+        elif probe_hits >= 3 and kinds:
+            enough = True
+        elif rule == 'apache_internal' and client_ips and probe_hits >= 1 and kinds:
+            enough = True
+        if not enough:
+            continue
+        labels = _wh_probe_labels(kinds)[:4]
+        sample = (fresh_http or {}).get(domain) or {}
+        site_ok = bool(sample.get('ok') and sample.get('complete', True))
+        inc['attack'] = True
+        inc['attack_kind'] = ', '.join(labels) or 'sondeo automatizado'
+        inc['attack_ips'] = uniq_ips[:4]
+        inc['title'] = 'ATAQUE: sondeo automatizado'
+        inc['what'] = (
+            'Esto es un ATAQUE automatizado, no un uso normal de la web. '
+            'Se están probando rutas típicas de ataque: {}. Origen: {}.'
+        ).format(
+            inc['attack_kind'],
+            ', '.join(inc['attack_ips']) or 'IP no identificada',
+        )
+        if site_ok:
+            inc['severity'] = 'medium'
+            inc['impact'] = (
+                'La portada responde. El atacante provoca errores en rutas que un visitante normal no usa.'
+            )
+        elif sample:
+            inc['impact'] = (
+                'Además del ataque, la comprobación de la portada no está correcta. Hay que tratarlo también como posible caída.'
+            )
+        else:
+            inc['impact'] = (
+                'El aviso describe un ataque. La portada no tiene una comprobación HTTP nueva en este ciclo.'
+            )
+        inc['causes'] = [
+            'Hecho: las peticiones coinciden con sondas habituales de ataque.',
+            'Hecho: origen {}.'.format(', '.join(inc['attack_ips']) or 'no identificado'),
+        ]
+        inc['actions'] = [
+            'No tratarlo como una avería de la portada si la portada responde.',
+            'Dejar actuar el bloqueo automático si las sondas se repiten.',
+            'Comprobar que ninguna ruta de sondeo exista de verdad en el sitio.',
+        ]
+        inc['confidence'] = 'alta'
+    return incidents
+
+
 def web_health_format_alert(incident, recovered=False):
     sev = incident.get('severity') or 'medium'
     icon = '🟢' if recovered else {'critical': '🚨', 'high': '🔴', 'medium': '🟡', 'info': '🔵'}.get(sev, '🟡')
     domain = sanitize_web_text(incident.get('domain') or '—', 120)
+    attack = bool(incident.get('attack'))
     if recovered:
         lines = [
-            '{} <b>NOVA | SERVICIO RECUPERADO</b>'.format(icon),
+            '{} <b>NOVA | {}</b>'.format(icon, 'ATAQUE FINALIZADO' if attack else 'SERVICIO RECUPERADO'),
             '<b>Servidor:</b> {}'.format(escape_html(HOST)),
             '<b>Dominio:</b> {}'.format(escape_html(domain)),
             '<b>Incidencia:</b> {}'.format(escape_html(incident.get('title') or incident.get('id'))),
@@ -6060,14 +6340,28 @@ def web_health_format_alert(incident, recovered=False):
                 incident.get('recovery_check') or 'sin comprobación verificada'
             )),
         ]
+        if attack:
+            lines.append('<b>Tipo:</b> ataque automatizado')
+            if incident.get('attack_kind'):
+                lines.append('<b>Sonda:</b> {}'.format(escape_html(incident.get('attack_kind'))))
+            if incident.get('attack_ips'):
+                lines.append('<b>Origen:</b> {}'.format(escape_html(', '.join(incident.get('attack_ips') or []))))
         return fit_telegram_message('\n'.join(lines))
     lines = [
-        '{} <b>NOVA | INCIDENCIA WEB</b>'.format(icon),
+        '{} <b>NOVA | {}</b>'.format(icon, 'ATAQUE' if attack else 'INCIDENCIA WEB'),
         '<b>Prioridad:</b> {}'.format(_WH_SEVERITY_ES.get(sev, sev)),
         '<b>Servidor:</b> {}'.format(escape_html(HOST)),
         '<b>Dominio:</b> {}'.format(escape_html(domain)),
         '<b>Servicio:</b> {}'.format(escape_html(incident.get('rule_id') or 'web')),
         '<b>Estado:</b> {}'.format(escape_html(incident.get('status') or 'incidencia activa')),
+    ]
+    if attack:
+        lines.append('<b>Tipo:</b> ataque automatizado')
+        if incident.get('attack_kind'):
+            lines.append('<b>Sonda:</b> {}'.format(escape_html(incident.get('attack_kind'))))
+        if incident.get('attack_ips'):
+            lines.append('<b>Origen:</b> {}'.format(escape_html(', '.join(incident.get('attack_ips') or []))))
+    lines.extend([
         '',
         '<b>¿QUÉ ESTÁ PASANDO?</b>',
         escape_html(incident.get('what') or incident.get('title') or ''),
@@ -6076,7 +6370,7 @@ def web_health_format_alert(incident, recovered=False):
         escape_html(incident.get('impact') or 'Impacto potencial; no confirmado para todos los visitantes.'),
         '',
         '<b>POSIBLES CAUSAS</b>',
-    ]
+    ])
     for cause in (incident.get('causes') or [])[:5]:
         lines.append('• ' + escape_html(cause))
     lines.extend(['', '<b>¿QUÉ DEBO HACER?</b>'])
