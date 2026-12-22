@@ -1,13 +1,13 @@
 # Fail2Ban web — sondas y ataques
 
-Reglas para bloquear 24 horas a una IP que repite sondeos web. Se instalaron primero en ProBetaX y se pueden copiar a otro servidor Linux con Fail2Ban.
+Reglas para bloquear 7 días a una IP que repite sondeos web. Se instalaron primero en ProBetaX y se pueden copiar a otro servidor Linux con Fail2Ban.
 
 Hay dos jaulas:
 
 | Jaula | Qué cuenta | Umbral | Bloqueo |
 | --- | --- | --- | --- |
-| `obenus-web-probe` | Muchos 404, o HTTP 500 en PHP y rutas de WordPress | 15 fallos en 10 minutos | 24 horas |
-| `obenus-web-attack` | Sondas concretas: `?author=`, `.env`, `.git`, PHPUnit y similares | 8 fallos en 10 minutos | 24 horas |
+| `obenus-web-probe` | Muchos 404, o HTTP 500 en PHP y rutas de WordPress | 15 fallos en 10 minutos | 7 días |
+| `obenus-web-attack` | Sondas concretas: `?author=`, `.env`, `.git`, PHPUnit y similares | 8 fallos en 10 minutos | 7 días |
 
 El bloqueo actúa solo en los puertos 80 y 443.
 
@@ -23,6 +23,7 @@ El bloqueo actúa solo en los puertos 80 y 443.
 3. En Fail2Ban 1.1.1 el patrón de fecha que funciona es `\[.*?\]`. `\[^\]]+\]` no coincide con estas líneas.
 4. En un filtro de Fail2Ban, un `%` literal se escribe `%%`. Si no, Fail2Ban no carga el filtro.
 5. Sustituye las rutas de registro, la IP del propio servidor y la IP de monitorización. No copies las IP de ProBetaX a otro servidor.
+6. El bloqueo dura 7 días (`bantime = 604800`). En `/etc/fail2ban/fail2ban.local`, `dbpurgeage` tiene que ser mayor que ese bloqueo, por ejemplo `14d`. Si no, un reinicio de Fail2Ban puede olvidar un bloqueo que aún no ha terminado.
 
 ## Qué no bloquean
 
@@ -62,7 +63,7 @@ logpath  = /var/www/vhosts/system/*/logs/access_log
            /var/www/vhosts/system/*/logs/access_ssl_log
 findtime = 600
 maxretry = 15
-bantime  = 86400
+bantime  = 604800
 ```
 
 En Apache genérico, cambia `logpath` por `/var/log/apache2/access.log` y `/var/log/apache2/other_vhosts_access.log`. En nginx, por `/var/log/nginx/access.log`. Usa solo los archivos que existan y que tengan el formato de arriba.
@@ -106,7 +107,7 @@ logpath  = /var/www/vhosts/system/*/logs/access_log
            /var/www/vhosts/system/*/logs/access_ssl_log
 findtime = 600
 maxretry = 8
-bantime  = 86400
+bantime  = 604800
 ignoreip = 127.0.0.0/8 ::1 IP_DEL_SERVIDOR IP_DE_MONITORIZACION
 ```
 

@@ -9,6 +9,9 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 ### Added
 - OCC muestra Web Health por servidor: cobertura, disponibilidad, dominios observados, incidencias, historial y opciones del módulo. Guardar opciones solo cambia ese servidor.
 - OCC elige la última versión estable de las apps de contenedor aunque cambie el número mayor, y el aviso de actualización realizada pide revisión cuando el salto es de major. El retardo configurado se mantiene.
+- El mantenimiento semanal elimina imágenes Docker sin uso y la caché de construcción. Conserva contenedores y volúmenes.
+- Las jaulas Fail2Ban que bloqueaban 24 horas pasan a 7 días. La base de Fail2Ban conserva esos bloqueos 14 días. Ver `docs/FAIL2BAN-WEB.md`.
+- NOVA **1.5.15**: una incidencia de registro se cierra cuando el error deja de repetirse en lecturas completas. En Hestia, el AH02454 del socket PHP desactivado del host por defecto no se alerta como handler roto. Ver `docs/NOVA-1.5.15.md`.
 - NOVA **1.5.14**: si un dominio desaparece de Plesk, sus incidencias web se cierran sin presentarlas como recuperación. Una web ligada a un contenedor recién arrancado espera unos minutos antes de alertar por conexión rechazada o 502. `upstream_timeout` se cierra cuando la portada vuelve a responder. Aplicado en los siete servidores. Ver `docs/NOVA-1.5.14.md`.
 - NOVA **1.5.13**: `multi_domain` espera las mismas rondas HTTP seguidas que el fallo de un solo dominio. `global_stack` sigue abriéndose en la primera ronda cuando hay evidencia del servicio. Aplicado en los siete servidores. Ver `docs/NOVA-1.5.13.md`.
 - Informe diario de seguridad: las IP de los servidores activos no cuentan como acceso inesperado, y un día sin registro de Fail2Ban no se trata como defensa caída.

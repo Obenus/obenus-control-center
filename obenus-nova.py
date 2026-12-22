@@ -49,6 +49,9 @@ file_backups: require_sha256 = presence of .sha256 manifest; verify_sha256 = has
   presentarlas como recuperación. Una web ligada a un contenedor recién
   arrancado espera unos minutos antes de alertar. upstream_timeout se cierra
   cuando la portada vuelve a responder. Por defecto desactivado.
+1.5.15: una incidencia de registro se cierra cuando el error deja de repetirse
+  en una lectura completa. En Hestia, AH02454 del socket PHP desactivado del
+  host por defecto no se trata como un handler roto. Por defecto desactivado.
 """
 import argparse
 import calendar
@@ -79,7 +82,7 @@ import urllib.request
 import urllib.error
 from pathlib import Path
 
-VERSION = '1.5.14'
+VERSION = '1.5.15'
 TARGET = Path('/usr/local/sbin/obenus-nova.py')
 CONFIG = Path('/etc/obenus-monitor/nova.json')
 LEGACY_CONFIG = Path('/etc/obenus-monitor/telegram.json')
@@ -3087,7 +3090,7 @@ def web_health_builtin_rules():
           'Falta la configuración del handler PHP para esa petición.',
           'Algunas URLs PHP pueden no ejecutarse.',
           ['Handler PHP desasignado', 'Cambio de versión PHP incompleto'],
-          ['Revisar el handler PHP del dominio en Plesk'],
+          ['Revisar el handler PHP del dominio'],
           ['clear', 'plesk bin site -i DOMINIO'], 'media'),
         R('fpm_socket', 'php-fpm', 'high',
           [r'No such file or directory.*php-fpm', r'failed to connect to.*fpm',
@@ -4829,6 +4832,12 @@ def web_health_correlate(events, window_seconds=300, cfg=None):
                 threshold = 1
             if len(evs) < threshold:
                 continue
+            # Hestia deja a propósito un socket inexistente en el host por defecto
+            # para no servir código PHP. Eso no es un handler roto de un sitio.
+            if rid == 'ah02454' and str(domain) == '_global':
+                lines = [str(e.get('line') or '') for e in evs]
+                if lines and all('hestia-php-disabled.sock' in line for line in lines):
+                    continue
             component = next((e.get('component') for e in evs if e.get('component')), '')
             sev = rule.get('severity') or 'medium'
             title = rule.get('title') or rid
@@ -6461,6 +6470,68 @@ def run_web_health(cfg, state, problem, details, now=None, dry_run=False, force=
                     rec['status'] = 'sin_evidencia_nueva'
                     if _wh_min_severity_ok(cfg, rec.get('severity') or 'medium'):
                         problem(iid, '{} | {} | sin lectura completa'.format(rec.get('title'), domain), 1)
+                    store[iid] = rec
+                    continue
+            if rule != 'php_warning' and not str(rule).startswith('http') and rule not in (
+                'multi_domain', 'global_stack'
+            ):
+                scan = wh.get('log_scan') or {}
+                cov = (scan.get('domains') or {}).get(domain) or (wh.get('log_coverage') or {}).get(domain) or {}
+                scan_ok = bool(
+                    wh.get('log_scanned')
+                    and scan.get('complete')
+                    and scan.get('ts') == now
+                    and cov
+                    and cov.get('ok')
+                    and not cov.get('missing')
+                    and not cov.get('loss')
+                    and not cov.get('saturated')
+                    and not wh.get('log_backlog')
+                )
+                gap_until = float((wh.get('coverage_gaps') or {}).get(domain) or 0)
+                if now < gap_until:
+                    scan_ok = False
+                still = any(
+                    (ev.get('domain') or '') == domain and rule in (ev.get('rule_ids') or [])
+                    for ev in (wh.get('event_buf') or [])
+                )
+                site_ok = True
+                if domain and domain != '_global':
+                    sample = fresh_http.get(domain) if domain in fresh_http else None
+                    if not sample:
+                        sample = (wh.get('http_domain') or {}).get(domain) or {}
+                        http_interval = float(_wh_cfg_get(cfg, 'web_health_http_interval_seconds') or 300)
+                        sample_age = now - float(sample.get('sample_ts') or 0)
+                        if not sample.get('sample_ts') or sample_age > http_interval:
+                            sample = {}
+                    site_ok = bool(sample and sample.get('ok') and sample.get('complete', True))
+                seq = scan.get('id')
+                if still:
+                    rec['ok_streak'] = 0
+                    rec['status'] = 'activa'
+                    if _wh_min_severity_ok(cfg, rec.get('severity') or 'medium'):
+                        problem(iid, '{} | {} | {}'.format(
+                            rec.get('title'), domain, _WH_SEVERITY_ES.get(rec.get('severity'), '')
+                        ), 1)
+                    store[iid] = rec
+                    continue
+                if scan_ok and site_ok and rec.get('recover_scan_seq') != seq:
+                    rec['ok_streak'] = int(rec.get('ok_streak') or 0) + 1
+                    rec['recover_scan_seq'] = seq
+                    if rec['ok_streak'] >= recover_n:
+                        rec['status'] = 'resuelta'
+                        rec['resolved_at'] = now
+                        rec['recovery_check'] = (
+                            'el error de registro no se repitió tras {} lecturas completas'.format(recover_n)
+                        )
+                        history.append(rec)
+                        if iid not in verified:
+                            verified.append(iid)
+                        store.pop(iid, None)
+                        continue
+                    rec['status'] = 'recuperacion_en_observacion'
+                    if _wh_min_severity_ok(cfg, rec.get('severity') or 'medium'):
+                        problem(iid, '{} | {} | en observación'.format(rec.get('title'), domain), 1)
                     store[iid] = rec
                     continue
             rec['status'] = 'sin_evidencia_nueva'

@@ -44,7 +44,7 @@ class TestNova151(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_version_default_off_and_legacy(self):
-        self.assertEqual(self.n.VERSION, "1.5.10")
+        self.assertEqual(self.n.VERSION, "1.5.15")
         self.assertFalse(self.n.web_health_defaults()["web_health_enabled"])
         self.assertEqual(self.n.web_health_defaults()["web_health_max_domains"], 0)
         for name in (
